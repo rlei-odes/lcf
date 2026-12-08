@@ -15,8 +15,12 @@
 
   function filenameFrom(response, fallback) {
     var header = response.headers.get("content-disposition") || "";
-    var match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
-    return match ? decodeURIComponent(match[1]) : fallback;
+    var utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
+    if (utf8) {
+      try { return decodeURIComponent(utf8[1]); } catch (e) { /* fall through */ }
+    }
+    var match = /filename="?([^";]+)"?/i.exec(header);
+    return match ? match[1] : fallback;
   }
 
   function save(blob, filename) {

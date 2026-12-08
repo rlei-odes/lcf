@@ -18,7 +18,7 @@ from lcf.models.tables import Event
 from lcf.services import admin, doc_types, events, setup
 from lcf.services import templates as templates_service
 from lcf.spec import loader
-from lcf.web.pages import page, redirect
+from lcf.web.pages import UploadTooLarge, content_disposition, page, read_upload, redirect
 
 router = APIRouter()
 
@@ -264,11 +264,12 @@ async def setup_house_style(request: Request, file: UploadFile | None = None):
         await setup.guard()
         if file is None or not file.filename:
             raise setup.Refused("Choose a .docx file first.")
+        data = await read_upload(file, 15 * 1024 * 1024)
         async with session() as s:
-            _, lint = await templates_service.set_house(s, await file.read(), file.filename)
+            _, lint = await templates_service.set_house(s, data, file.filename)
     except templates_service.HouseRejected as rejected:
         lint, error = rejected.lint, str(rejected)
-    except (setup.Refused, templates_service.NoStore) as exc:
+    except (setup.Refused, templates_service.NoStore, UploadTooLarge) as exc:
         error = str(exc)
     return await _house_card(request, lint=lint, error=error)
 
@@ -306,7 +307,7 @@ async def setup_house_style_download(house_id: UUID):
     return Response(
         content=data,
         media_type=templates_service.DOCX_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename, "house-style.docx")},
     )
 
 

@@ -393,6 +393,41 @@ async def test_a_clean_export_downloads_a_file(published_4d, client, sample_4d):
     assert response.content.startswith(b"# ")
 
 
+async def test_export_with_non_latin1_title_encodes_content_disposition(
+    published_4d, client, sample_4d
+):
+    created = client.post(
+        "/documents",
+        data={"doc_type": published_4d.id, "title": "Sensor β-Prüfung"},
+        follow_redirects=False,
+    )
+    location = created.headers["location"].removesuffix("/guide")
+    _fill_from_sample(client, location, sample_4d)
+
+    response = client.post(f"{location}/export/markdown", data={"override_reason": "demo"})
+    assert response.status_code == 200
+    cd = response.headers["content-disposition"]
+    cd.encode("ascii")
+    assert "filename*=UTF-8''" in cd
+    assert "%CE%B2" in cd
+
+
+async def test_read_upload_aborts_when_limit_is_exceeded():
+    import io
+
+    from fastapi import UploadFile
+
+    from lcf.web.pages import UploadTooLarge, content_disposition, read_upload
+
+    big = UploadFile(filename="huge.docx", file=io.BytesIO(b"x" * (200 * 1024)))
+    with pytest.raises(UploadTooLarge):
+        await read_upload(big, 128 * 1024)
+
+    header = content_disposition('../../evil"\r\nname.docx')
+    assert "\r" not in header and "\n" not in header and ".." not in header
+    assert header == 'attachment; filename="evilname.docx"'
+
+
 async def test_the_export_record_distinguishes_unrun_from_failing(published_4d, client, sample_4d):
     """ "Shipped past 9 known problems" and "shipped without checking" are
     different admissions."""

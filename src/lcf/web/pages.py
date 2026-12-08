@@ -6,11 +6,13 @@ would fail at render time rather than at import — which is why routers import
 `page` from here instead.
 """
 
+import re
 from datetime import UTC
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import Request
+from fastapi import Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -186,3 +188,43 @@ def redirect(request: Request, url: str) -> Response:
     if request.headers.get("hx-request") == "true":
         return Response(status_code=204, headers={"HX-Redirect": url})
     return RedirectResponse(url, status_code=303)
+
+
+class UploadTooLarge(Exception):
+    """An uploaded file exceeded its size ceiling while streaming."""
+
+    def __init__(self, filename: str, limit_bytes: int):
+        self.filename = filename
+        self.limit_bytes = limit_bytes
+        mb = max(1, limit_bytes // (1024 * 1024))
+        super().__init__(f"{filename or 'That file'} exceeds the {mb} MB limit.")
+
+
+async def read_upload(file: UploadFile, max_bytes: int) -> bytes:
+    """Read an uploaded file in bounded chunks, aborting past `max_bytes`."""
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(65536):
+        total += len(chunk)
+        if total > max_bytes:
+            raise UploadTooLarge(file.filename or "", max_bytes)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def content_disposition(filename: str, fallback: str = "download") -> str:
+    """Build an ASCII-safe RFC 6266 / 5987 Content-Disposition header value.
+
+    Starlette encodes HTTP headers as latin-1, so non-latin-1 characters (such as
+    en-dashes or Greek letters in technical titles) otherwise raise a 500, and raw
+    quotes or newlines in uploaded filenames corrupt the header.
+    """
+    raw = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    cleaned = _CTRL.sub("", raw).replace('"', "").replace(";", "").strip() or fallback
+    ascii_name = re.sub(r"[^\x20-\x7e]+", "_", cleaned).strip("._ ") or fallback
+    if ascii_name == cleaned:
+        return f'attachment; filename="{ascii_name}"'
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(cleaned, safe='')}"

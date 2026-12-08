@@ -18,7 +18,7 @@ from lcf.ingest.commands import COMMAND_KINDS, TIER_LABELS, Command, parse_comma
 from lcf.ingest.retrieval import PatternInvalid, PatternTooSlow
 from lcf.ingest.values import TYPE_NAMES
 from lcf.services import evidence, extraction, jobs
-from lcf.web.pages import page, redirect
+from lcf.web.pages import UploadTooLarge, content_disposition, page, read_upload, redirect
 
 router = APIRouter()
 
@@ -125,18 +125,19 @@ async def upload(request: Request, case_id: UUID, files: list[UploadFile] | None
     problems: list[str] = []
     queued: list[str] = []
 
+    max_bytes = settings().ingest_max_file_mb * 1024 * 1024
     for upload_file in files or []:
         if not upload_file.filename:
             continue
-        data = await upload_file.read()
         try:
+            data = await read_upload(upload_file, max_bytes)
             async with session() as s:
                 source = await evidence.add_file(
                     s, case_id, data, upload_file.filename, upload_file.content_type or ""
                 )
                 source_id = source.id
                 repeat = not source.counts
-        except evidence.Refused as exc:
+        except (evidence.Refused, UploadTooLarge) as exc:
             problems.append(str(exc))
             continue
         # A repeat is listed, not read. Queuing a parse for it would spend the
@@ -208,7 +209,7 @@ async def source_file(source_id: UUID):
     return Response(
         content=data,
         media_type=source.media_type or "application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{source.filename or "source"}"'},
+        headers={"Content-Disposition": content_disposition(source.filename or "source", "source")},
     )
 
 

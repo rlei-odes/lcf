@@ -371,3 +371,12 @@ def test_the_house_style_brands_an_export_that_has_no_template(
     assert doc.sections[0].header.paragraphs[0].text == "ACME | Quality"
     assert doc.sections[0].footer.paragraphs[0].text == "Confidential"
     assert "Placeholder." not in "\n".join(p.text for p in doc.paragraphs)
+
+
+async def test_template_storage_keys_strip_path_traversal(published, storage):
+    async with session() as s:
+        version = await doc_types.get_version(s, published.id, 1)
+        data = docx_render.starter(doc_types.spec_of(version))
+        await templates_service.attach(s, version, data, "../../other/evil.docx")
+        assert ".." not in version.template_uri
+        assert version.template_filename == "evil.docx"

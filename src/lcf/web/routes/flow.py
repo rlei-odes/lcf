@@ -24,7 +24,7 @@ from lcf.services import (
     proposals,
 )
 from lcf.web.forms import parse_block_value, parse_pasted_table
-from lcf.web.pages import page
+from lcf.web.pages import content_disposition, page
 from lcf.web.presenters import section_panel_context
 
 router = APIRouter()
@@ -170,7 +170,7 @@ async def export_document(
     return Response(
         content=rendered.data,
         media_type=rendered.content_type,
-        headers={"Content-Disposition": f'attachment; filename="{rendered.filename}"'},
+        headers={"Content-Disposition": content_disposition(rendered.filename, "export")},
     )
 
 
@@ -214,7 +214,7 @@ async def download_export(export_id: UUID):
     return Response(
         content=data,
         media_type=exports.CONTENT_TYPES.get(export.format, "application/octet-stream"),
-        headers={"Content-Disposition": f'attachment; filename="{export.filename}"'},
+        headers={"Content-Disposition": content_disposition(export.filename, "export")},
     )
 
 

@@ -13,7 +13,7 @@ from lcf.core.text import count, verb
 from lcf.services import doc_types, drafts
 from lcf.services import templates as templates_service
 from lcf.spec import loader
-from lcf.web.pages import page, redirect
+from lcf.web.pages import UploadTooLarge, content_disposition, page, read_upload, redirect
 
 router = APIRouter(prefix="/doc-types")
 
@@ -84,7 +84,13 @@ async def import_spec(request: Request, file: UploadFile | None = None):
     Someone else's spec is exactly the thing worth reading before it becomes a
     type people build documents on.
     """
-    text = (await file.read()).decode("utf-8", "replace") if file is not None else ""
+    if file is None:
+        text = ""
+    else:
+        try:
+            text = (await read_upload(file, 2 * 1024 * 1024)).decode("utf-8", "replace")
+        except UploadTooLarge as exc:
+            return page(request, "partials/notice.html", message=str(exc))
     if not text.strip():
         return page(request, "partials/notice.html", message="That file was empty.")
     return page(
@@ -156,7 +162,7 @@ async def doc_type_yaml(key: str, version: int):
     return Response(
         content=body.encode("utf-8"),
         media_type="application/yaml",
-        headers={"Content-Disposition": f'attachment; filename="{key}-v{version}.yaml"'},
+        headers={"Content-Disposition": content_disposition(f"{key}-v{version}.yaml")},
     )
 
 
@@ -199,7 +205,7 @@ async def template_starter(key: str, version: int):
     return Response(
         content=data,
         media_type=templates_service.DOCX_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename, "template.docx")},
     )
 
 
@@ -215,7 +221,7 @@ async def template_download(key: str, version: int):
     return Response(
         content=data,
         media_type=templates_service.DOCX_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename, "template.docx")},
     )
 
 
@@ -226,12 +232,12 @@ async def template_upload(request: Request, key: str, version: int, file: Upload
         row = await doc_types.get_version(s, key, version)
         if file is None or not file.filename:
             return await _template_card(request, s, row, key, error="Choose a .docx file first.")
-        data = await file.read()
         try:
+            data = await read_upload(file, 15 * 1024 * 1024)
             lint = await templates_service.attach(s, row, data, file.filename)
         except templates_service.TemplateRejected as rejected:
             return await _template_card(request, s, row, key, lint=rejected.lint)
-        except templates_service.NoStore as exc:
+        except (templates_service.NoStore, UploadTooLarge) as exc:
             return await _template_card(request, s, row, key, error=str(exc))
         return await _template_card(request, s, row, key, lint=lint, attached=True)
 

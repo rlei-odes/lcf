@@ -22,6 +22,7 @@ type without a template of its own exports through.
 """
 
 import io
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -208,8 +209,9 @@ async def set_house(
         raise HouseRejected(lint)
 
     stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%S}"
-    uri = _put(f"house/{stamp}-{filename}", data, what="the house style")
-    row = HouseStyle(uri=uri, filename=filename, size_bytes=len(data))
+    clean_name = _display_name(filename, "house-style.docx")
+    uri = _put(f"house/{stamp}-{_safe_key_name(clean_name)}", data, what="the house style")
+    row = HouseStyle(uri=uri, filename=clean_name, size_bytes=len(data))
     session.add(row)
     await session.flush()
     await _prune_house(session)
@@ -303,8 +305,9 @@ async def attach(
     if not lint.ok:
         raise TemplateRejected(lint)
 
-    version.template_uri = _store(version, data, filename)
-    version.template_filename = filename
+    clean_name = _display_name(filename, "template.docx")
+    version.template_uri = _store(version, data, clean_name)
+    version.template_filename = clean_name
     await session.flush()
     logger.info("template {} attached to version {}", filename, version.id)
     return lint
@@ -338,12 +341,22 @@ async def for_document(session: AsyncSession, document_id: UUID) -> bytes | None
     return fetch(document.version)
 
 
+def _display_name(filename: str, fallback: str) -> str:
+    name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    return re.sub(r"[\x00-\x1f\x7f]", "", name) or fallback
+
+
+def _safe_key_name(filename: str, fallback: str = "template.docx") -> str:
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", filename or "").strip("._")[:120]
+    return safe or fallback
+
+
 def _store(version: DocTypeVersion, data: bytes, filename: str) -> str:
     # Keyed by version and time, never overwritten: a version that carried a
     # template forward points at the older version's key, and an upload that
     # reused a key would rewrite the branding of every version sharing it.
     stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%S}"
-    key = f"{version.doc_type_id}/v{version.version}/{stamp}-{filename}"
+    key = f"{version.doc_type_id}/v{version.version}/{stamp}-{_safe_key_name(filename)}"
     return _put(key, data, what="the template")
 
 
