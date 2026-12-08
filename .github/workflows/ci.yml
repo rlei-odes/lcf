@@ -81,6 +81,9 @@ jobs:
       - name: Format
         run: uv run ruff format --check src tests
 
+      - name: Type check
+        run: uv run basedpyright
+
       # The test fixtures check the database is reachable, not that it has any
       # tables in it, so the schema has to exist before pytest starts. This also
       # means every migration is exercised on every run.
