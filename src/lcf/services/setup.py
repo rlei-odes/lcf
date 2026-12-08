@@ -419,7 +419,7 @@ async def migrate() -> tuple[bool, str]:
     log = io.StringIO()
 
     def run() -> None:
-        from contextlib import redirect_stderr, redirect_stdout
+        import logging
 
         from alembic import command
         from alembic.config import Config
@@ -429,8 +429,16 @@ async def migrate() -> tuple[bool, str]:
         cfg.set_main_option("script_location", str(root / "alembic"))
         cfg.set_main_option("sqlalchemy.url", settings().db_url)
 
-        with redirect_stdout(log), redirect_stderr(log):
+        # Capture Alembic's own logger rather than redirecting global sys.stdout,
+        # which is not thread-safe while uvicorn serves other requests.
+        alembic_logger = logging.getLogger("alembic")
+        handler = logging.StreamHandler(log)
+        handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+        alembic_logger.addHandler(handler)
+        try:
             command.upgrade(cfg, "head")
+        finally:
+            alembic_logger.removeHandler(handler)
 
     try:
         await asyncio.to_thread(run)
@@ -481,11 +489,17 @@ async def test_llm(base_url: str, model: str, api_key: str) -> tuple[bool, str]:
 
     if not base_url.strip():
         return False, "No endpoint."
+    client = AsyncOpenAI(
+        base_url=base_url, api_key=api_key or "not-needed", timeout=15, max_retries=0
+    )
     try:
-        client = AsyncOpenAI(base_url=base_url, api_key=api_key or "not-needed")
         served = [m.id async for m in (await client.models.list())]
     except Exception as exc:  # noqa: BLE001
         return False, f"{type(exc).__name__}: {exc}"
+    finally:
+        close = getattr(client, "close", None)
+        if close is not None:
+            await close()
 
     if not model.strip():
         return False, "Reachable. It serves: " + (", ".join(served) or "nothing")

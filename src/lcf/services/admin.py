@@ -179,8 +179,13 @@ async def probe_llm() -> Probe:
         )
 
     target = f"{s.llm_base_url} · {s.llm_model}"
+    client = AsyncOpenAI(
+        base_url=s.llm_base_url,
+        api_key=s.llm_api_key or "not-needed",
+        timeout=15,
+        max_retries=0,
+    )
     try:
-        client = AsyncOpenAI(base_url=s.llm_base_url, api_key=s.llm_api_key or "not-needed")
         served = [m.id async for m in (await client.models.list())]
     except Exception as exc:  # noqa: BLE001
         return Probe(
@@ -191,6 +196,10 @@ async def probe_llm() -> Probe:
             remedy="The endpoint did not answer. Check it is up and that LCF_LLM_BASE_URL "
             "ends in /v1.",
         )
+    finally:
+        close = getattr(client, "close", None)
+        if close is not None:
+            await close()
 
     if s.llm_model in served:
         ok, how = await honours_schema(s.llm_base_url, s.llm_model, s.llm_api_key)

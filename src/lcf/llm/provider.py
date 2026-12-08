@@ -559,10 +559,11 @@ async def honours_schema(base_url: str, model: str, api_key: str = "") -> tuple[
     cached = _probed.get((base_url, model))
     if cached and time.monotonic() - cached[0] < _PROBE_TTL_S:
         return cached[1], cached[2]
+    probe_client = AsyncOpenAI(
+        base_url=base_url, api_key=api_key or "none", timeout=30, max_retries=0
+    )
     try:
-        reply = await AsyncOpenAI(
-            base_url=base_url, api_key=api_key or "none", timeout=60
-        ).chat.completions.create(
+        reply = await probe_client.chat.completions.create(
             model=model,
             temperature=0,
             max_tokens=64,
@@ -585,6 +586,10 @@ async def honours_schema(base_url: str, model: str, api_key: str = "") -> tuple[
             if ok
             else f"ignores structured output: it answered {' '.join(text.split())[:80]!r}"
         )
+    finally:
+        close = getattr(probe_client, "close", None)
+        if close is not None:
+            await close()
     _probed[(base_url, model)] = (time.monotonic(), ok, detail)
     return ok, detail
 
