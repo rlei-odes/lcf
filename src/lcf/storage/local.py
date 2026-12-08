@@ -7,6 +7,7 @@ the HTTP response that serves the file, which already knows.
 """
 
 from pathlib import Path
+from uuid import uuid4
 
 from loguru import logger
 
@@ -50,9 +51,9 @@ class FileStore:
         path = self._path(bucket, key)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            # Written beside the target and moved into place, so a reader never
-            # sees a half-written export.
-            staging = path.with_name(path.name + ".part")
+            # Written to a unique staging file beside the target and moved into
+            # place atomically, so concurrent writes never collide on `.part`.
+            staging = path.with_name(f"{path.name}.{uuid4().hex}.part")
             staging.write_bytes(data)
             staging.replace(path)
         except OSError as exc:

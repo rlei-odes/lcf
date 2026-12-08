@@ -4,6 +4,8 @@ The app creates its own buckets when they are missing, so deployment needs only 
 credential with the rights to do so — not a prepared environment.
 """
 
+from functools import lru_cache
+
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
@@ -13,18 +15,29 @@ from lcf.core.config import settings
 from lcf.storage import StorageError
 
 
-def client():
-    s = settings()
+@lru_cache(maxsize=4)
+def _client(endpoint: str, access_key: str, secret_key: str, region: str):
     return boto3.client(
         "s3",
-        endpoint_url=s.s3_endpoint,
-        aws_access_key_id=s.s3_access_key,
-        aws_secret_access_key=s.s3_secret_key,
-        region_name=s.s3_region,
+        endpoint_url=endpoint,
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
+        region_name=region,
         # versitygw serves path-style addressing; virtual-host style would resolve
         # bucket names as subdomains and fail on a bare IP endpoint.
-        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            connect_timeout=5,
+            read_timeout=30,
+            retries={"max_attempts": 2},
+        ),
     )
+
+
+def client():
+    s = settings()
+    return _client(s.s3_endpoint, s.s3_access_key, s.s3_secret_key, s.s3_region)
 
 
 class S3Store:

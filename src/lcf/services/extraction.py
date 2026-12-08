@@ -360,7 +360,7 @@ async def run(case_id: UUID, progress=None) -> dict:
             if command.kind != "pattern":
                 continue
             step = Step(kind=command.kind, describe=command.describe(), scanned=len(scoped))
-            hits.extend(_run_pattern(command, question, scoped, step))
+            hits.extend(await asyncio.to_thread(_run_pattern, command, question, scoped, step))
             plans[question.id].steps.append(step)
             if step.error:
                 errors.append(f"{question.prompt}: {step.error}")

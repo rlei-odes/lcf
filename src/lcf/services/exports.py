@@ -6,6 +6,7 @@ written down — the record of who shipped a failing document and why is worth m
 than a rule nobody can get past.
 """
 
+import asyncio
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -96,10 +97,13 @@ async def render(
         if template is None:
             template = await templates_service.for_document(session, document_id)
         data = (
-            docx_render.render_with_template(view, template, title=title)
+            await asyncio.to_thread(docx_render.render_with_template, view, template, title=title)
             if template
-            else docx_render.render_plain(
-                view, title=title, base=await templates_service.house_style(session)
+            else await asyncio.to_thread(
+                docx_render.render_plain,
+                view,
+                title=title,
+                base=await templates_service.house_style(session),
             )
         )
 
@@ -127,7 +131,7 @@ async def create(
         raise GateBlocked(blockers, unchecked)
 
     rendered = await render(session, document_id, fmt, template=template)
-    uri = _store(document_id, rendered)
+    uri = await asyncio.to_thread(_store, document_id, rendered)
 
     export = Export(
         document_id=document_id,

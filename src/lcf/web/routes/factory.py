@@ -5,6 +5,8 @@ model and publish through the same `doc_types.publish`, so a type is never valid
 one editor and refused by the other.
 """
 
+import asyncio
+
 from fastapi import APIRouter, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
@@ -214,8 +216,8 @@ async def template_download(key: str, version: int):
     """The template as attached, so what is in use can always be read back."""
     async with session() as s:
         row = await doc_types.get_version(s, key, version)
-        data = templates_service.fetch(row)
         filename = row.template_filename or f"{key}-v{version}.docx"
+    data = await asyncio.to_thread(templates_service.fetch, row)
     if data is None:
         return HTMLResponse("No template is attached to this version.", status_code=404)
     return Response(
@@ -275,8 +277,8 @@ async def _template_card(
     at upload time would go stale exactly when it matters.
     """
     if lint is None and row.template_uri:
-        data = templates_service.fetch(row)
-        lint = templates_service.review(row, data) if data else None
+        data = await asyncio.to_thread(templates_service.fetch, row)
+        lint = await asyncio.to_thread(templates_service.review, row, data) if data else None
     return page(
         request,
         "partials/template_card.html",

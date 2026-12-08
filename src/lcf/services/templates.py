@@ -21,6 +21,7 @@ nothing: installation-wide branding, set in the setup page, which every document
 type without a template of its own exports through.
 """
 
+import asyncio
 import io
 import re
 from dataclasses import dataclass, field
@@ -113,13 +114,13 @@ async def house_style(session: AsyncSession) -> bytes | None:
     """
     current = await house_current(session)
     if current is not None:
-        data = house_fetch(current)
+        data = await asyncio.to_thread(house_fetch, current)
         if data is not None:
             return data
         # The row says there is one and the store disagrees. Falling through to
         # the configured path beats exporting unbranded without a word.
         logger.error("house style {} could not be read from {}", current.filename, current.uri)
-    return house_path()
+    return await asyncio.to_thread(house_path)
 
 
 @dataclass
@@ -204,13 +205,15 @@ async def set_house(
     session: AsyncSession, data: bytes, filename: str
 ) -> tuple[HouseStyle, HouseLint]:
     """Make this the house style. Refuses a file that is not a readable .docx."""
-    lint = review_house(data)
+    lint = await asyncio.to_thread(review_house, data)
     if not lint.ok:
         raise HouseRejected(lint)
 
     stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%S}"
     clean_name = _display_name(filename, "house-style.docx")
-    uri = _put(f"house/{stamp}-{_safe_key_name(clean_name)}", data, what="the house style")
+    uri = await asyncio.to_thread(
+        _put, f"house/{stamp}-{_safe_key_name(clean_name)}", data, what="the house style"
+    )
     row = HouseStyle(uri=uri, filename=clean_name, size_bytes=len(data))
     session.add(row)
     await session.flush()
@@ -283,7 +286,8 @@ async def house_untemplated(session: AsyncSession) -> int:
 async def starter_for(session: AsyncSession, version: DocTypeVersion) -> tuple[bytes, str]:
     """The template to edit, not to write. See `render.docx.starter`."""
     spec = spec_of(version)
-    data = docx_render.starter(spec, base=await house_style(session))
+    base = await house_style(session)
+    data = await asyncio.to_thread(docx_render.starter, spec, base=base)
     return data, f"{spec.id}-v{version.version}-template.docx"
 
 
@@ -301,12 +305,12 @@ async def attach(
     template does not mention is allowed, because leaving an internal section out
     of the customer's copy is a real thing people do.
     """
-    lint = review(version, data)
+    lint = await asyncio.to_thread(review, version, data)
     if not lint.ok:
         raise TemplateRejected(lint)
 
     clean_name = _display_name(filename, "template.docx")
-    version.template_uri = _store(version, data, clean_name)
+    version.template_uri = await asyncio.to_thread(_store, version, data, clean_name)
     version.template_filename = clean_name
     await session.flush()
     logger.info("template {} attached to version {}", filename, version.id)
@@ -338,7 +342,7 @@ async def for_document(session: AsyncSession, document_id: UUID) -> bytes | None
     document = await session.get(Document, document_id)
     if document is None:
         raise NotFound(f"no document {document_id}")
-    return fetch(document.version)
+    return await asyncio.to_thread(fetch, document.version)
 
 
 def _display_name(filename: str, fallback: str) -> str:

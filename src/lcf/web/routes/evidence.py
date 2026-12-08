@@ -6,6 +6,7 @@ the mutation that changed it — the server stays the only authority on what is 
 pile.
 """
 
+import asyncio
 from uuid import UUID
 
 from fastapi import APIRouter, Form, Request, UploadFile
@@ -203,7 +204,7 @@ async def source_file(source_id: UUID):
     import lcf.storage as storage
 
     try:
-        data = storage.fetch(source.uri)
+        data = await asyncio.to_thread(storage.fetch, source.uri)
     except storage.StorageError:
         return HTMLResponse("That file is no longer stored.", status_code=404)
     return Response(
@@ -601,20 +602,22 @@ async def propose_pattern(request: Request, question_id: UUID):
         proposal["problem"] = "It does not match " + ", ".join(f"`{m}`" for m in missed) + "."
         return await _formulate(request, case_id, proposal=proposal)
 
-    # It passed. Now the real test: run it over what is already in the case.
+    # It passed. Now the real test: run it over what is already in the case,
+    # off the event loop so a slow pattern never stalls other requests.
     async with session() as s:
         chunks = await evidence.case_chunks(s, case_id)
         sources = {src.id: src for src in await evidence.sources_of(s, case_id)}
-        proposal["scanned"] = len(chunks)
+
+    def _scan_chunks() -> tuple[list[dict], str]:
+        found: list[dict] = []
         for piece in chunks:
             try:
                 hits = retrieval.matches(written.pattern, piece.text, timeout=1.0)
             except (PatternInvalid, PatternTooSlow) as exc:
-                proposal["problem"] = str(exc)
-                break
+                return found, str(exc)
             for hit in hits:
                 source = sources.get(piece.source_id)
-                proposal["matches"].append(
+                found.append(
                     {
                         "value": hit.value,
                         "quote": hit.quote,
@@ -622,8 +625,12 @@ async def propose_pattern(request: Request, question_id: UUID):
                         + (f" · p. {piece.page_from}" if piece.page_from else ""),
                     }
                 )
-            if len(proposal["matches"]) >= 12:
+            if len(found) >= 12:
                 break
+        return found, ""
+
+    proposal["scanned"] = len(chunks)
+    proposal["matches"], proposal["problem"] = await asyncio.to_thread(_scan_chunks)
 
     return await _formulate(request, case_id, proposal=proposal)
 
@@ -665,8 +672,6 @@ async def propose_keywords(request: Request, question_id: UUID):
     complaint with an English report attached needs both sets of words, and a
     model asked for both in one breath gives mostly one.
     """
-    import asyncio
-
     from lcf.llm.calls import propose_keywords as ask_for_keywords
     from lcf.llm.provider import LLMMalformed, LLMUnavailable
 
@@ -939,7 +944,7 @@ async def asset_full(asset_id: UUID):
 async def _image(asset_id: UUID, thumbnail: bool):
     async with session() as s:
         asset = await evidence.get_asset(s, asset_id)
-    data = evidence.asset_bytes(asset, thumbnail=thumbnail)
+    data = await asyncio.to_thread(evidence.asset_bytes, asset, thumbnail=thumbnail)
     if data is None:
         return HTMLResponse("That image is no longer stored.", status_code=404)
     return Response(

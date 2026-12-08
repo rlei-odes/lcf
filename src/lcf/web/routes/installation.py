@@ -6,6 +6,7 @@ It does not care where the request came from: this is deployed headless, so the
 administrator is always remote. The admin page writes nothing at all.
 """
 
+import asyncio
 from pathlib import Path
 from uuid import UUID
 
@@ -300,8 +301,8 @@ async def setup_house_style_download(house_id: UUID):
         row = await templates_service.house_get(s, house_id)
         if row is None:
             return HTMLResponse("No such house style.", status_code=404)
-        data = templates_service.house_fetch(row)
         filename = row.filename
+    data = await asyncio.to_thread(templates_service.house_fetch, row)
     if data is None:
         return HTMLResponse("That house style is no longer stored.", status_code=404)
     return Response(
