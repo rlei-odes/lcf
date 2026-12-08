@@ -170,6 +170,8 @@ async def setup_storage(request: Request):
         )
         values = {"LCF_S3_ENDPOINT": endpoint}
         if endpoint:
+            endpoint = setup.check_http_url(endpoint, "S3 endpoint")
+            values["LCF_S3_ENDPOINT"] = endpoint
             values["LCF_S3_ACCESS_KEY"] = str(form.get("access_key") or "").strip()
             values["LCF_S3_SECRET_KEY"] = str(form.get("secret_key") or "").strip()
         setup.write(values)
@@ -195,6 +197,7 @@ async def setup_assistant(request: Request):
         await setup.guard(
             writes=("LCF_LLM_BASE_URL", "LCF_LLM_MODEL", "LCF_LLM_API_KEY"),
         )
+        base_url = setup.check_http_url(base_url, "Assistant endpoint")
         ok, detail = await setup.test_llm(base_url, model, key)
         if ok:
             setup.write(

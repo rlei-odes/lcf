@@ -35,13 +35,21 @@ WRITABLE = (
     "LCF_S3_ENDPOINT",
     "LCF_S3_ACCESS_KEY",
     "LCF_S3_SECRET_KEY",
-    "LCF_STORAGE_DIR",
     "LCF_LLM_BASE_URL",
     "LCF_LLM_API_KEY",
     "LCF_LLM_MODEL",
     "LCF_INTAKE_CHUNK_CHARS",
     "LCF_INTAKE_CHUNK_TOLERANCE",
 )
+
+
+def check_http_url(url: str, label: str = "URL") -> str:
+    """Ensure a user-supplied service endpoint is an http(s) URL with a host."""
+    cleaned = url.strip()
+    parts = urlsplit(cleaned)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise Refused(f"{label} must be an http:// or https:// URL.")
+    return cleaned
 
 
 class Refused(Exception):
@@ -149,6 +157,10 @@ def write(values: dict[str, str]) -> Path:
     unknown = set(values) - set(WRITABLE)
     if unknown:
         raise Refused(f"not settable here: {', '.join(sorted(unknown))}")
+
+    for key, value in values.items():
+        if any(ch in value for ch in ("\r", "\n", "\x00")):
+            raise Refused(f"{key} cannot contain line breaks or control characters.")
 
     blocked = shadowed(list(values))
     if blocked:

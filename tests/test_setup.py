@@ -106,6 +106,27 @@ def test_a_shadowed_key_is_refused_rather_than_saved_pointlessly(clean_env, monk
         setup.write({"LCF_S3_ENDPOINT": "http://elsewhere:9000"})
 
 
+def test_newline_injection_into_env_file_is_refused(clean_env, tmp_path, monkeypatch):
+    env_path = tmp_path / ".env"
+    monkeypatch.setenv("LCF_ENV_FILE", str(env_path))
+    with pytest.raises(setup.Refused, match="line breaks"):
+        setup.write({"LCF_LLM_MODEL": "ok\nLCF_DEBUG=true"})
+    assert not env_path.exists()
+
+
+def test_storage_dir_is_not_writable_over_http(clean_env):
+    with pytest.raises(setup.Refused, match="not settable here: LCF_STORAGE_DIR"):
+        setup.write({"LCF_STORAGE_DIR": "/etc"})
+
+
+def test_service_urls_must_be_http_or_https():
+    assert setup.check_http_url("http://localhost:8000/v1") == "http://localhost:8000/v1"
+    assert setup.check_http_url("https://llm.internal/v1") == "https://llm.internal/v1"
+    for bad in ("file:///etc/passwd", "javascript:alert(1)", "http://", "not-a-url"):
+        with pytest.raises(setup.Refused):
+            setup.check_http_url(bad)
+
+
 # --- what the migration step reports -----------------------------------------
 
 
