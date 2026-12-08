@@ -418,3 +418,26 @@ def test_an_attribute_the_block_kind_cannot_have_is_caught(spec_4d):
     lint = docx_render.lint(spec_4d, _template("{%p for row in d2_problem.description.rows %}"))
     assert any("has no 'rows'" in p for p in lint.problems)
     assert any("paragraphs" in p for p in lint.problems), "say what it could have meant"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "{{ ''.__class__.__mro__ }}",
+        "{{ title.__class__ }}",
+        "{{ title.upper() }}",
+        "{% set x = 1 %}",
+        "{% import 'os' as os %}",
+    ],
+)
+def test_linting_rejects_unsafe_jinja_expressions_and_statements(spec_4d, payload):
+    problems = docx_render.lint_template(spec_4d, _template(payload))
+    assert problems, f"expected {payload!r} to be refused"
+
+
+def test_template_rendering_runs_inside_jinja_sandbox(filled):
+    from jinja2.exceptions import SecurityError
+
+    evil = _template("{{ ''.__class__.__mro__ }}")
+    with pytest.raises(SecurityError):
+        docx_render.render_with_template(filled, evil, title="A 4D")

@@ -27,6 +27,8 @@ from docx import Document as NewDocument
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
 from docxtpl import DocxTemplate, RichText
+from jinja2 import TemplateSyntaxError, nodes
+from jinja2.sandbox import SandboxedEnvironment
 from markdown_it import MarkdownIt
 
 from lcf.engine.view import DocumentView
@@ -152,7 +154,9 @@ def _repeats_heading(section, block) -> bool:
 def render_with_template(view: DocumentView, template: bytes, *, title: str) -> bytes:
     """Merge content into a rule builder's branded template."""
     tpl = DocxTemplate(io.BytesIO(template))
-    tpl.render(context(view, title=title, tpl=tpl))
+    # Uploaded .docx files are untrusted templates: always render inside Jinja's
+    # sandbox so private attributes and unsafe callables cannot be reached.
+    tpl.render(context(view, title=title, tpl=tpl), jinja_env=SandboxedEnvironment())
     buffer = io.BytesIO()
     tpl.save(buffer)
     return buffer.getvalue()
@@ -295,6 +299,38 @@ def _rich_paragraphs(
 # --------------------------------------------------------------------------- #
 
 
+# Only structural control-flow statements belong in a Word template. Statements
+# like `import`, `include`, `set`, `macro`, or `call` have no legitimate use
+# here and expand the template attack surface unnecessarily.
+_ALLOWED_STATEMENTS = {"for", "endfor", "if", "elif", "else", "endif"}
+_STMT_HEAD = re.compile(r"^([a-zA-Z_]\w*)\b")
+
+
+def _unsafe_expression(expr: str, tag: str) -> str | None:
+    """Reject template expressions that call functions or touch private names."""
+    if "__" in expr:
+        return f"{tag}: private attributes are not allowed in templates"
+    try:
+        tree = SandboxedEnvironment().parse("{{ " + expr + " }}")
+    except TemplateSyntaxError as exc:
+        return f"{tag}: invalid template expression ({exc.message})"
+    for node in tree.find_all((nodes.Call, nodes.Getattr, nodes.Getitem, nodes.Name)):
+        if isinstance(node, nodes.Call):
+            return f"{tag}: calling functions is not allowed in templates"
+        if isinstance(node, nodes.Getattr) and node.attr.startswith("_"):
+            return f"{tag}: private attributes are not allowed in templates"
+        if (
+            isinstance(node, nodes.Getitem)
+            and isinstance(node.arg, nodes.Const)
+            and isinstance(node.arg.value, str)
+            and node.arg.value.startswith("_")
+        ):
+            return f"{tag}: private attributes are not allowed in templates"
+        if isinstance(node, nodes.Name) and node.name.startswith("_"):
+            return f"{tag}: private names are not allowed in templates"
+    return None
+
+
 def lint(spec: DocTypeSpec, template: bytes) -> TemplateLint:
     """Does this template name things that exist, and does it name them all.
 
@@ -317,7 +353,27 @@ def lint(spec: DocTypeSpec, template: bytes) -> TemplateLint:
 
     for statement in statements:
         body = statement.strip()
-        if body.startswith(("end", "else", "elif ")) and not body.startswith("elif "):
+        head_match = _STMT_HEAD.match(body)
+        keyword = head_match.group(1) if head_match else ""
+        if keyword not in _ALLOWED_STATEMENTS:
+            problems.append(f"{{% {body} %}}: statement {keyword or body!r} is not allowed")
+            continue
+        if keyword in ("if", "elif"):
+            unsafe = _unsafe_expression(body[len(keyword) :].strip(), f"{{% {body} %}}")
+            if unsafe:
+                problems.append(unsafe)
+                continue
+        elif keyword == "for":
+            match = FOR.match(body)
+            if match:
+                unsafe = _unsafe_expression(
+                    body[match.start(2) :].strip(),
+                    f"{{% {body} %}}",
+                )
+                if unsafe:
+                    problems.append(unsafe)
+                    continue
+        if body.startswith(("end", "else")):
             continue
         match = FOR.match(body)
         paths = [match.group(2)] if match else [f"{a}.{b}" for a, b in PATH.findall(body)]
@@ -325,7 +381,12 @@ def lint(spec: DocTypeSpec, template: bytes) -> TemplateLint:
             _check(spec, path, loop_vars, problems, referenced, blocks_seen)
 
     for expression in EXPR.findall(text):
-        _check(spec, expression.strip(), loop_vars, problems, referenced, blocks_seen)
+        expr = expression.strip()
+        unsafe = _unsafe_expression(expr, f"{{{{ {expr} }}}}")
+        if unsafe:
+            problems.append(unsafe)
+            continue
+        _check(spec, expr, loop_vars, problems, referenced, blocks_seen)
 
     return TemplateLint(sorted(set(problems)), _missing(spec, referenced, blocks_seen))
 
