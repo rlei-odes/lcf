@@ -470,6 +470,27 @@ async def test_unknown_block_and_cross_document_proposal_return_404(published_4d
     assert still_pending.status == proposals.Status.PENDING
 
 
+async def test_healthz_readyz_and_security_headers(db, client, monkeypatch):
+    live = client.get("/healthz")
+    assert live.status_code == 200
+    assert live.json() == {"status": "ok"}
+    assert live.headers["x-content-type-options"] == "nosniff"
+    assert live.headers["x-frame-options"] == "DENY"
+    assert live.headers["referrer-policy"] == "same-origin"
+
+    ready = client.get("/readyz")
+    assert ready.status_code == 200
+    assert ready.json() == {"status": "ok"}
+
+    from lcf.services import setup as setup_service
+
+    monkeypatch.setattr(setup_service, "needed", lambda: True)
+    assert client.get("/healthz").status_code == 200
+    unconfigured = client.get("/readyz")
+    assert unconfigured.status_code == 503
+    assert unconfigured.json() == {"status": "unconfigured"}
+
+
 async def test_the_export_record_distinguishes_unrun_from_failing(published_4d, client, sample_4d):
     """ "Shipped past 9 known problems" and "shipped without checking" are
     different admissions."""

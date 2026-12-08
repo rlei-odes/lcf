@@ -13,9 +13,10 @@ the unconfigured redirect, and the handlers for failures any route can raise.
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
+from sqlalchemy import select
 
 from lcf.core import db
 from lcf.core.config import settings
@@ -55,6 +56,26 @@ async def favicon() -> FileResponse:
     return FileResponse(HERE / "static" / "favicon.svg", media_type="image/svg+xml")
 
 
+@app.get("/healthz", include_in_schema=False)
+async def healthz() -> JSONResponse:
+    """Cheap liveness probe: answers as soon as the process can serve HTTP."""
+    return JSONResponse({"status": "ok"})
+
+
+@app.get("/readyz", include_in_schema=False)
+async def readyz() -> JSONResponse:
+    """Readiness probe: configured and able to query the database."""
+    if setup.needed():
+        return JSONResponse({"status": "unconfigured"}, status_code=503)
+    try:
+        async with db.session() as s:
+            await s.execute(select(1))
+    except Exception as exc:  # noqa: BLE001 — readiness reports any DB failure as 503
+        logger.warning("readiness probe failed: {}", exc)
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return JSONResponse({"status": "ok"})
+
+
 @app.middleware("http")
 async def unconfigured(request: Request, call_next):
     """An installation with no database has one thing to offer: setup.
@@ -65,9 +86,22 @@ async def unconfigured(request: Request, call_next):
     property of the installation, and a route added later must inherit it.
     """
     path = request.url.path
-    if path.startswith(("/setup", "/static", "/favicon.ico")) or not setup.needed():
+    if (
+        path.startswith(("/setup", "/static", "/favicon.ico", "/healthz", "/readyz"))
+        or not setup.needed()
+    ):
         return await call_next(request)
     return RedirectResponse("/setup", status_code=307)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Baseline hardening headers on every response."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    return response
 
 
 @app.exception_handler(doc_types.NotFound)
