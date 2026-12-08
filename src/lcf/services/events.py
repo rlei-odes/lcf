@@ -29,11 +29,11 @@ saying the call happened.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcf.core.config import settings
@@ -175,7 +175,7 @@ async def prune(session: AsyncSession, keep: int | None = None) -> int:
     """
     keep = settings().event_log_keep if keep is None else keep
     if keep <= 0:
-        return (await session.execute(delete(Event))).rowcount or 0
+        return cast(CursorResult[Any], await session.execute(delete(Event))).rowcount or 0
 
     # `offset(keep - 1)`, not `offset(keep)`: the row at that offset is the
     # oldest one being *kept*, and everything strictly older than it goes. Taking
@@ -188,7 +188,7 @@ async def prune(session: AsyncSession, keep: int | None = None) -> int:
         return 0
     # Strictly older, so rows sharing the cutoff timestamp are kept. Erring
     # towards keeping one row too many beats dropping one somebody wanted.
-    result = await session.execute(delete(Event).where(Event.at < cutoff))
+    result = cast(CursorResult[Any], await session.execute(delete(Event).where(Event.at < cutoff)))
     return result.rowcount or 0
 
 

@@ -181,11 +181,13 @@ def _render_sections(view: DocumentView, keys: list[str]) -> tuple[str, list[str
     for key in keys:
         section = view.spec.section(key)
         content = view.content.get(key) or {}
-        rendered = [
-            f"### {section.block(bk).label if section.block(bk) else bk}\n\n{_render(value)}"
-            for bk, value in content.items()
-            if not _blank(value)
-        ]
+        rendered = []
+        for bk, value in content.items():
+            if _blank(value):
+                continue
+            blk = section.block(bk) if section else None
+            label = blk.label if blk else bk
+            rendered.append(f"### {label}\n\n{_render(value)}")
         if not rendered:
             continue
         evidence.append(key)
@@ -196,6 +198,8 @@ def _render_sections(view: DocumentView, keys: list[str]) -> tuple[str, list[str
 
 def _confidence(data: dict[str, Any]) -> float | None:
     raw = data.get("confidence")
+    if raw is None:
+        return None
     try:
         return max(0.0, min(1.0, float(raw)))
     except (TypeError, ValueError):

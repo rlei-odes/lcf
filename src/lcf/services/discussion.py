@@ -111,10 +111,16 @@ async def discuss_block_job(document_id: UUID, scope: str | None, progress) -> d
         if reply is None:
             raise NotFound(f"no message {reply_id}")
         block = await s.get(Block, reply.block_id)
+        if block is None:
+            raise NotFound(f"no block {reply.block_id}")
         section = await s.get(Section, block.section_id)
+        if section is None:
+            raise NotFound(f"no section {block.section_id}")
         _, spec = await _load(s, section.document_id)
         spec_section = spec.section(section.key)
-        spec_block = spec_section.block(block.key)
+        spec_block = spec_section.block(block.key) if spec_section is not None else None
+        if spec_section is None or spec_block is None:
+            raise NotFound(f"no block {section.key}.{block.key}")
         view = await load_view(s, section.document_id)
         earlier = await s.scalars(
             select(BlockMessage)

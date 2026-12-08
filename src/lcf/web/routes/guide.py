@@ -40,6 +40,8 @@ async def resume_document(request: Request, document_id: UUID):
     for step in document_nav(spec, view):
         if step.key not in view.completed:
             section = spec.section(step.key)
+            if section is None:
+                continue
             return redirect(request, guide.url(document_id, step.key, guide.resume(view, section)))
     return redirect(request, guide.url(document_id, step=guide.QUALITY))
 
@@ -132,7 +134,7 @@ async def answer_question(request: Request, document_id: UUID, key: str, questio
         _, spec = await documents.load(s, document_id)
         section = spec.section(key)
         question = section.question(question_key) if section else None
-        if question is None:
+        if section is None or question is None:
             return redirect(request, guide.url(document_id, key))
         raw = str(form.get("answer") or "").strip()
         if form.get("action") == "skip":
@@ -222,7 +224,10 @@ async def complete_and_continue(request: Request, document_id: UUID, key: str):
     onward = next((k for k in later if k not in view.completed), None)
     if onward is None:
         return redirect(request, guide.url(document_id, step=guide.QUALITY))
-    step = guide.resume(view, spec.section(onward))
+    next_section = spec.section(onward)
+    if next_section is None:
+        return redirect(request, guide.url(document_id, step=guide.QUALITY))
+    step = guide.resume(view, next_section)
     return await section_workspace(
         request, document_id, onward, step, push=guide.url(document_id, onward, step)
     )

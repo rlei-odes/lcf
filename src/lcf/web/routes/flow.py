@@ -592,7 +592,7 @@ async def _panel_context(
 
 async def _panel(
     request: Request, document_id: UUID, key: str, dependents=None, gaps=None, errors=None
-) -> HTMLResponse:
+) -> Response:
     step = _guided_step(request, document_id, key)
     if step is not None:
         from lcf.web.routes.guide import section_workspace

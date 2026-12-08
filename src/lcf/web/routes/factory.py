@@ -54,7 +54,7 @@ async def check_spec(request: Request, yaml: str = Form("")):
 @router.post("/publish", response_class=HTMLResponse)
 async def publish_spec(request: Request, yaml: str = Form("")):
     reviewed = doc_types.review(yaml)
-    if not reviewed.ok:
+    if not reviewed.ok or reviewed.spec is None:
         return page(request, "partials/spec_review.html", review=reviewed)
 
     try:
@@ -64,7 +64,7 @@ async def publish_spec(request: Request, yaml: str = Form("")):
         return page(
             request,
             "partials/spec_review.html",
-            review=doc_types.Review(None, [str(exc)]),
+            review=doc_types.Review(None, [doc_types.Problem("version", str(exc))]),
         )
     return page(
         request,

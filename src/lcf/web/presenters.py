@@ -7,7 +7,7 @@ so a change to how status is derived touches one place, not a dozen `{% if %}`s.
 import difflib
 import re
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, cast
 
 from markdown_it import MarkdownIt
 from markupsafe import Markup, escape
@@ -112,20 +112,21 @@ def _copyable(default):
     return render
 
 
-_markdown.renderer.rules["fence"] = _copyable(_markdown.renderer.rules["fence"])
-_markdown.renderer.rules["code_block"] = _copyable(_markdown.renderer.rules["code_block"])
+_md_rules = cast(Any, _markdown.renderer).rules
+_md_rules["fence"] = _copyable(_md_rules["fence"])
+_md_rules["code_block"] = _copyable(_md_rules["code_block"])
 
 
 def _quote_depth(tokens, idx) -> int:
     return sum({"blockquote_open": 1, "blockquote_close": -1}.get(t.type, 0) for t in tokens[:idx])
 
 
-_markdown.renderer.rules["blockquote_open"] = lambda tokens, idx, options, env: (
+_md_rules["blockquote_open"] = lambda tokens, idx, options, env: (
     f'<div class="copyable">{_COPY}<blockquote>\n'
     if _quote_depth(tokens, idx) == 0
     else "<blockquote>\n"
 )
-_markdown.renderer.rules["blockquote_close"] = lambda tokens, idx, options, env: (
+_md_rules["blockquote_close"] = lambda tokens, idx, options, env: (
     "</blockquote>\n</div>\n" if _quote_depth(tokens, idx) == 1 else "</blockquote>\n"
 )
 
@@ -200,7 +201,7 @@ class BlockView:
     value: Any
     rows: list[dict[str, Any]]
     failures: list[CheckResult]
-    proposals: list[Any] = None  # pending Proposal rows, awaiting a human
+    proposals: list[Any] = field(default_factory=list)  # pending Proposal rows, awaiting a human
     # The conversation about this block: pinned passages, and the turns so far.
     pins: list[Any] = field(default_factory=list)
     turns: list[Any] = field(default_factory=list)
@@ -372,7 +373,9 @@ def section_panel_context(
     turns: dict[str, list] | None = None,
     messages: dict[str, list] | None = None,
 ) -> dict[str, Any]:
-    section: Section = spec.section(key)
+    section = spec.section(key)
+    if section is None:
+        raise KeyError(f"unknown section {key!r}")
     state: SectionState = section_state(view, key)
     nav = document_nav(spec, view)
 
@@ -532,6 +535,8 @@ def document_nav(spec: DocTypeSpec, view: DocumentView) -> list[NavStep]:
     steps = []
     for i, state in enumerate(document_state(view), start=1):
         section = spec.section(state.key)
+        if section is None:
+            continue
         answered, unconfirmed = _answered(view, section)
         steps.append(
             NavStep(

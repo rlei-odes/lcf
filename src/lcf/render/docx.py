@@ -463,6 +463,8 @@ def lint_template(spec: DocTypeSpec, template: bytes) -> list[str]:
 def _template_text(tpl: DocxTemplate) -> str:
     # `.docx` stays None until the template is opened; get_docx() does that.
     doc = tpl.get_docx()
+    if doc is None:
+        return ""
     parts = [p.text for p in doc.paragraphs]
     for table in doc.tables:
         for row in table.rows:

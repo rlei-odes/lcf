@@ -24,7 +24,7 @@ def available() -> bool:
     without the process restarting.
     """
     try:
-        import docling.document_converter  # noqa: F401
+        import docling.document_converter  # noqa: F401  # pyright: ignore[reportMissingImports]
     except Exception:  # noqa: BLE001 — a half-installed extra must read as absent
         return False
     return True
@@ -43,8 +43,12 @@ def parse_pdf(data: bytes, filename: str = "") -> Parsed:
     from lcf.ingest import pdf
 
     try:
-        from docling.datamodel.base_models import InputFormat
-        from docling.document_converter import DocumentConverter
+        from docling.datamodel.base_models import (  # pyright: ignore[reportMissingImports]
+            InputFormat,
+        )
+        from docling.document_converter import (  # pyright: ignore[reportMissingImports]
+            DocumentConverter,
+        )
 
         stream = _stream(filename or "upload.pdf", io.BytesIO(data))
         result = DocumentConverter(allowed_formats=[InputFormat.PDF]).convert(stream)
@@ -70,7 +74,9 @@ def parse_pdf(data: bytes, filename: str = "") -> Parsed:
 
 
 def _stream(name: str, buffer):
-    from docling.datamodel.base_models import DocumentStream
+    from docling.datamodel.base_models import (  # pyright: ignore[reportMissingImports]
+        DocumentStream,
+    )
 
     return DocumentStream(name=name, stream=buffer)
 

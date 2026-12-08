@@ -227,11 +227,12 @@ def rank(query: str, texts: list[str], language: str = "en", top_k: int = 6) -> 
     stopwords = stopword_set(language)
 
     out: list[Ranked] = []
+    tokenize_kw: dict = {"stopwords": stopwords, "show_progress": False}
+    if stemmer is not None:
+        tokenize_kw["stemmer"] = stemmer
     try:
-        corpus = bm25s.tokenize(texts, stopwords=stopwords, stemmer=stemmer, show_progress=False)
-        asked = bm25s.tokenize(
-            [query_text], stopwords=stopwords, stemmer=stemmer, show_progress=False
-        )
+        corpus = bm25s.tokenize(texts, **tokenize_kw)
+        asked = bm25s.tokenize([query_text], **tokenize_kw)
         retriever = bm25s.BM25()
         retriever.index(corpus, show_progress=False)
         indices, scores = retriever.retrieve(asked, k=min(top_k, len(texts)), show_progress=False)

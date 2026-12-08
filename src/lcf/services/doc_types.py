@@ -5,7 +5,9 @@ rather than quietly overwritten — documents pin versions, and mutating one und
 them would invalidate work already done (DESIGN decision 1).
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -181,7 +183,7 @@ def review_data(data: object) -> Review:
     return Review(spec if not problems else None, problems)
 
 
-def _pydantic_problem(error: dict) -> Problem:
+def _pydantic_problem(error: Mapping[str, Any]) -> Problem:
     """One Pydantic error as a line a person can act on."""
     path = tuple(part for part in error.get("loc", ()) if part != "__root__")
     location = ".".join(str(part) for part in path)

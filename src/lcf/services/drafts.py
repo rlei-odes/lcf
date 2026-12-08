@@ -334,7 +334,7 @@ def add_block(spec: Spec, section_key: str, label: str, kind: str) -> str:
     _, sec = section(spec, section_key)
     items = sec.setdefault("blocks", [])
     key = slug(label, [b.get("key", "") for b in items], "block")
-    new = {"key": key, "kind": kind, "label": label.strip() or key}
+    new: dict[str, Any] = {"key": key, "kind": kind, "label": label.strip() or key}
     # A table with no columns and a keyvalue with no fields do not validate, so a
     # newly added one starts with one of each: the draft stays editable rather
     # than reporting a problem the person has not had a chance to cause yet.
@@ -535,7 +535,7 @@ def add_requirement(spec: Spec, section_key: str, kind: str, block_key: str, **p
 def update_requirement(spec: Spec, section_key: str, check_id: str, **fields) -> Spec:
     _, sec = section(spec, section_key)
     _, req = _find(sec.setdefault("requirements", []), check_id, "id")
-    kind = fields.get("kind", req.get("kind"))
+    kind = str(fields.get("kind", req.get("kind")) or "")
     params = {name: fields.pop(name) for name in list(fields) if name in _PARAM_NAMES}
     _merge(req, fields)
     return _requirement_params(req, kind, params)
@@ -944,7 +944,7 @@ async def publish(session: AsyncSession, draft_id: UUID) -> DocTypeVersion:
     second definition of what a valid one is.
     """
     loaded = await load(session, draft_id)
-    if not loaded.review.ok:
+    if not loaded.review.ok or loaded.review.spec is None:
         raise NotReady(loaded.review.problems)
     version = await doc_types.publish(session, loaded.review.spec)
     await session.delete(loaded.row)

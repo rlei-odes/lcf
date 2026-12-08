@@ -13,11 +13,11 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import select, update
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.exc import DatabaseError
 
 from lcf.core.db import session
@@ -25,7 +25,7 @@ from lcf.models.tables import BlockMessage, EvidenceSource, Job, Proposal
 
 # Handlers registered by kind. A job's payload is its document and scope, so the
 # signature stays the same for every kind of work.
-Handler = Callable[[UUID, str | None, "Progress"], Awaitable[dict[str, Any]]]
+Handler = Callable[[Any, str | None, "Progress"], Awaitable[dict[str, Any]]]
 _handlers: dict[str, Handler] = {}
 
 # Tasks are kept only so the event loop does not garbage-collect a running one.
@@ -348,9 +348,9 @@ async def recover() -> dict[str, int]:
                 row.content = INTERRUPTED
                 row.status = "failed"
     counts = {
-        "jobs": jobs.rowcount,
-        "turns": turns.rowcount,
-        "sources": sources.rowcount,
+        "jobs": cast(CursorResult[Any], jobs).rowcount or 0,
+        "turns": cast(CursorResult[Any], turns).rowcount or 0,
+        "sources": cast(CursorResult[Any], sources).rowcount or 0,
         "replies": replies,
     }
     if any(counts.values()):

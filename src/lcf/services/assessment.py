@@ -115,7 +115,10 @@ async def run_full(
     view = await load_view(session, document_id)
     report = await _evaluate_all(view, progress=progress)
     await _store(session, document_id, view.spec, report)
-    return await _latest_row(session, document_id), report
+    row = await _latest_row(session, document_id)
+    if row is None:
+        raise RuntimeError(f"assessment for {document_id} was not persisted")
+    return row, report
 
 
 @jobs.handler("assess")

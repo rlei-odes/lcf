@@ -20,6 +20,7 @@ that is 90% legal footer poisons every extraction run over it.
 """
 
 import re
+from datetime import datetime
 from email import message_from_bytes, policy
 from email.utils import getaddresses, parsedate_to_datetime
 from html import unescape
@@ -137,7 +138,7 @@ def _meta(sender: str | None, name: str | None, when: object | None) -> dict:
     if name:
         meta["sender_name"] = name
     if when is not None:
-        meta["sent_at"] = when.isoformat() if hasattr(when, "isoformat") else str(when)
+        meta["sent_at"] = when.isoformat() if isinstance(when, datetime) else str(when)
     return meta
 
 

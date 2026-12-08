@@ -30,7 +30,7 @@ class _Turso(AioTursoDialect):
     @classmethod
     def import_dbapi(cls):
         dbapi = super().import_dbapi()
-        dbapi.has_stop = False
+        dbapi.has_stop = False  # pyright: ignore[reportAttributeAccessIssue]
         return dbapi
 
     def do_terminate(self, dbapi_connection):
@@ -39,8 +39,10 @@ class _Turso(AioTursoDialect):
         else:
             dbapi_connection.close()
 
-    def get_table_names(self, connection, schema=None, **kw):
-        names = super().get_table_names(connection, schema=schema, **kw)
+    def get_table_names(self, connection, schema=None, sqlite_include_internal=False, **kw):
+        names = super().get_table_names(
+            connection, schema=schema, sqlite_include_internal=sqlite_include_internal, **kw
+        )
         return [n for n in names if not n.startswith("__turso_internal")]
 
 

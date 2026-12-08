@@ -82,7 +82,7 @@ def _provenance(view: DocumentView, section_key: str, block_key: str) -> dict[st
     return {
         "author": raw.get("author"),
         "actor": raw.get("actor"),
-        "at": at.isoformat() if hasattr(at, "isoformat") else at,
+        "at": at.isoformat() if isinstance(at, datetime) else at,
         "revisions": raw.get("revisions"),
     }
 

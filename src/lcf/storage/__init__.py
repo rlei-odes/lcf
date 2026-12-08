@@ -26,17 +26,21 @@ class Backend(Protocol):
 
     def describe(self) -> str:
         """Where this is, for the admin page to print."""
+        ...
 
     def get(self, bucket: str, key: str) -> bytes: ...
 
     def put(self, bucket: str, key: str, data: bytes, content_type: str) -> str:
         """Store the bytes and return the URI they can be read back by."""
+        ...
 
     def existing(self) -> set[str]:
         """Buckets that are there now."""
+        ...
 
     def ensure(self, names: list[str]) -> dict[str, str]:
         """Create any that are missing. Idempotent."""
+        ...
 
 
 @lru_cache

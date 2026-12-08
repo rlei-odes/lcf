@@ -37,7 +37,7 @@ def draft_view(
     """Render the builder — the whole page, or just the part that swaps."""
     if not drafts.is_navigable(loaded.spec):
         return page(request, "draft_unnavigable.html", draft=loaded.row, review=loaded.review)
-    keys = [s.get("key", "") for s in loaded.spec.get("sections") or []]
+    keys = [str(s.get("key") or "") for s in loaded.spec.get("sections") or []]
     if focus not in {*keys, builder.TYPE, builder.QUALITY, builder.PUBLISH}:
         focus = keys[0] if keys else builder.TYPE
     if focus in keys:
@@ -836,7 +836,7 @@ def _replace(data: dict) -> dict:
 async def publish_draft(request: Request, draft_id: UUID):
     async with session() as s:
         loaded = await drafts.load(s, draft_id)
-        if not loaded.review.ok:
+        if not loaded.review.ok or loaded.review.spec is None:
             return draft_view(
                 request,
                 loaded,

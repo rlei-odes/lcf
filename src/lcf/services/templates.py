@@ -163,9 +163,10 @@ def review_house(data: bytes) -> HouseLint:
             lint.carries.append("a header or footer table, often where a logo sits")
     # Only pictures the document actually embeds. Word writes a preview image into
     # `docProps/` on save, and counting that reported a logo in every upload.
-    if any(
+    package = doc.part.package
+    if package is not None and any(
         part.content_type.startswith("image/") and "docProps" not in str(part.partname)
-        for part in doc.part.package.iter_parts()
+        for part in package.iter_parts()
     ):
         lint.carries.append("an image, which is usually the logo")
 

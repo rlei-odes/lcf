@@ -151,8 +151,10 @@ async def _run_intake_calls(spec, text: str, progress=None) -> _IntakeWork:
     mapped = await asyncio.gather(
         *(read(i, p) for i, p in enumerate(parts)), return_exceptions=True
     )
-    if all(isinstance(m, BaseException) for m in mapped):
-        raise mapped[0]
+    if mapped and all(isinstance(m, BaseException) for m in mapped):
+        first = mapped[0]
+        if isinstance(first, BaseException):
+            raise first
 
     errors: list[str] = []
     assignments: list[tuple[int, Assignment]] = []
@@ -444,7 +446,8 @@ async def digests(session: AsyncSession, document_id: UUID) -> list[PasteDigest]
             )
         filed = sorted(by_key.values(), key=lambda s: s.n)
         for s in filed:
-            asked = [q.key for q in spec.section(s.key).questions] if spec.section(s.key) else []
+            sec = spec.section(s.key)
+            asked = [q.key for q in sec.questions] if sec is not None else []
             s.answers.sort(key=lambda a: asked.index(a.key) if a.key in asked else 99)
         spans = []
         for s in filed:
@@ -546,7 +549,7 @@ async def context(session: AsyncSession, link_id: UUID) -> Context | None:
         text[lo:start],
         text[start:end],
         text[end:hi],
-        item.created_at,
+        item.created_at if item is not None else None,
         lo > 0,
         hi < len(text),
     )

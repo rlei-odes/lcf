@@ -295,11 +295,17 @@ async def _prepare_revise(session: AsyncSession, turn_id: UUID) -> _ReviseInput:
         raise NotFound(f"no turn {turn_id}")
 
     block = await session.get(Block, turn.block_id)
+    if block is None:
+        raise NotFound(f"no block {turn.block_id}")
     section = await session.get(Section, block.section_id)
+    if section is None:
+        raise NotFound(f"no section {block.section_id}")
     document_id = section.document_id
     _, spec = await _load(session, document_id)
     spec_section = spec.section(section.key)
-    spec_block = spec_section.block(block.key)
+    spec_block = spec_section.block(block.key) if spec_section is not None else None
+    if spec_section is None or spec_block is None:
+        raise NotFound(f"no block {section.key}.{block.key}")
     view = await load_view(session, document_id)
     return _ReviseInput(
         turn_id=turn.id,
@@ -471,7 +477,11 @@ async def accept(
     if proposal is None:
         raise NotFound(f"no proposal {proposal_id}")
     block = await session.get(Block, proposal.block_id)
+    if block is None:
+        raise NotFound(f"no block {proposal.block_id}")
     section = await session.get(Section, block.section_id)
+    if section is None:
+        raise NotFound(f"no section {block.section_id}")
     if document_id is not None and section.document_id != document_id:
         raise NotFound(f"no proposal {proposal_id}")
     if proposal.status != Status.PENDING:
@@ -535,8 +545,8 @@ async def reject(
         raise NotFound(f"no proposal {proposal_id}")
     if document_id is not None:
         block = await session.get(Block, proposal.block_id)
-        section = await session.get(Section, block.section_id)
-        if section.document_id != document_id:
+        section = await session.get(Section, block.section_id) if block is not None else None
+        if section is None or section.document_id != document_id:
             raise NotFound(f"no proposal {proposal_id}")
     if proposal.status != Status.PENDING:
         return
@@ -590,7 +600,7 @@ async def _history_on(
         )
         .order_by(Proposal.created_at)
     )
-    return [(p.remark, _OUTCOMES[p.status]) for p in rows][-keep:]
+    return [(p.remark, _OUTCOMES[p.status]) for p in rows if p.remark is not None][-keep:]
 
 
 async def _open_turn_on(session: AsyncSession, block_id: UUID) -> Proposal | None:

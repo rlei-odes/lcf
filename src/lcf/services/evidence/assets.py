@@ -38,7 +38,7 @@ async def assets_of(
         )
     }
     for row in rows:
-        row.source_name = names.get(row.source_id, "")
+        row.source_name = names.get(row.source_id, "") if row.source_id is not None else ""
         row.source_kind = _file_kind(row.source_name)
     return rows
 

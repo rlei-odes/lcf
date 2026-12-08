@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from loguru import logger
 from openai import AsyncOpenAI
@@ -254,6 +254,7 @@ async def complete_json(
             )
             raise LLMUnavailable(f"{type(exc).__name__}: {exc}") from exc
 
+        data: Any = None
         try:
             # `clean_data` because a model's reply is untrusted text like any
             # other: `\ud800` is well-formed JSON, decodes to a lone surrogate,
@@ -266,6 +267,9 @@ async def complete_json(
             problem = f"not JSON: {exc}"
         except Mismatch as exc:
             problem = f"not the shape asked for: {exc}"
+
+        if problem is None and not isinstance(data, dict):
+            problem = "not a JSON object"
 
         if problem is not None:
             last_error = problem
@@ -319,7 +323,7 @@ async def complete_json(
             )
         )
         return Completion(
-            data=data,
+            data=cast(dict[str, Any], data),
             raw=raw,
             prompt=f"{system}\n\n---\n\n{_readable(user)}",
             model=s.llm_model,
@@ -355,7 +359,7 @@ async def complete_text(
             model=s.llm_model,
             temperature=max(s.llm_temperature, 0.5),
             max_tokens=s.llm_max_tokens,
-            messages=messages,
+            messages=cast(Any, messages),
             stream=True,
         )
         try:
@@ -476,7 +480,7 @@ async def _stream_one_object(
         model=s.llm_model,
         temperature=s.llm_temperature,
         max_tokens=s.llm_max_tokens,
-        messages=messages,
+        messages=cast(Any, messages),
         response_format={
             "type": "json_schema",
             "json_schema": {"name": schema_name, "schema": schema, "strict": True},

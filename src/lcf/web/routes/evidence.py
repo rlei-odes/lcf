@@ -324,7 +324,7 @@ def _with_findings(request: Request, response: HTMLResponse, ctx: dict) -> HTMLR
     """
     ctx = dict(ctx, problems=[], oob=True)
     extra = page(request, "partials/evidence_findings.html", **ctx)
-    return HTMLResponse(response.body.decode() + extra.body.decode())
+    return HTMLResponse(bytes(response.body).decode() + bytes(extra.body).decode())
 
 
 def _with_assets(request: Request, response: HTMLResponse, ctx: dict) -> HTMLResponse:
@@ -339,7 +339,7 @@ def _with_assets(request: Request, response: HTMLResponse, ctx: dict) -> HTMLRes
     """
     ctx = dict(ctx, oob=True)
     extra = page(request, "partials/evidence_assets.html", **ctx)
-    return HTMLResponse(response.body.decode() + extra.body.decode())
+    return HTMLResponse(bytes(response.body).decode() + bytes(extra.body).decode())
 
 
 @router.post("/evidence/questions/{question_id}", response_class=HTMLResponse)
