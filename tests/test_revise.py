@@ -422,3 +422,13 @@ def test_long_pin_changed_after_word_eight_is_detected_as_moved():
     assert not quoted_from(altered, pin)
     # Genuine ellipsis elision of real words still verifies in order.
     assert quoted_from("The defect was found on 14 March ... batch 44871", pin)
+
+
+def test_marked_preserves_offsets_after_german_eszett():
+    text = "Die Maßnahme betrifft batch 44871 auf der Dichtfläche."
+    assert str(marked(text, ["batch 44871"])) == (
+        "Die Maßnahme betrifft <mark>batch 44871</mark> auf der Dichtfläche."
+    )
+    assert str(marked(text, ["MASSNAHME"])) == (
+        "Die <mark>Maßnahme</mark> betrifft batch 44871 auf der Dichtfläche."
+    )

@@ -32,7 +32,18 @@ def marked(text: str, pins: list[str]) -> Markup:
     if not text:
         return Markup("")
 
-    low = text.casefold()
+    # Casefolding can change string length (German `ß` -> `ss`), so map folded
+    # indices back to original code-point positions before slicing `text`.
+    folded_parts: list[str] = []
+    orig_starts: list[int] = []
+    orig_ends: list[int] = []
+    for idx, ch in enumerate(text):
+        folded = ch.casefold()
+        folded_parts.append(folded)
+        orig_starts.extend([idx] * len(folded))
+        orig_ends.extend([idx + 1] * len(folded))
+    low = "".join(folded_parts)
+
     spans: list[tuple[int, int]] = []
     for quote in pins:
         needle = quote.casefold()
@@ -40,8 +51,9 @@ def marked(text: str, pins: list[str]) -> Markup:
             continue
         at = low.find(needle)
         while at != -1:
-            spans.append((at, at + len(needle)))
-            at = low.find(needle, at + len(needle))
+            end = at + len(needle)
+            spans.append((orig_starts[at], orig_ends[end - 1]))
+            at = low.find(needle, end)
 
     out: list[Markup] = []
     cursor = 0
