@@ -23,14 +23,9 @@ router = APIRouter(prefix="/doc-types")
 @router.get("", response_class=HTMLResponse)
 async def doc_type_list(request: Request):
     async with session() as s:
-        types = await doc_types.list_types(s)
         rows = [
-            {
-                "type": t,
-                "versions": await doc_types.versions_of(s, t.key),
-                "usage": await doc_types.usage(s, t.key),
-            }
-            for t in types
+            {"type": t, "versions": versions, "usage": usage}
+            for t, versions, usage in await doc_types.list_overview(s)
         ]
         draft_rows = await drafts.list_drafts(s)
     return page(request, "doc_types.html", rows=rows, draft_rows=draft_rows)

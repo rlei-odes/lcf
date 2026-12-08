@@ -30,7 +30,7 @@ from pathlib import Path
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcf.core.config import settings
@@ -265,19 +265,24 @@ async def house_untemplated(session: AsyncSession) -> int:
     The number that turns "a file is set" into "this brands these types". Counts
     types whose latest version carries no template of its own.
     """
-    from lcf.models.tables import DocType
-
-    total = 0
-    for doc_type in await session.scalars(select(DocType)):
-        latest = await session.scalar(
-            select(DocTypeVersion)
-            .where(DocTypeVersion.doc_type_id == doc_type.id)
-            .order_by(DocTypeVersion.version.desc())
-            .limit(1)
+    latest_ver = (
+        select(
+            DocTypeVersion.doc_type_id,
+            func.max(DocTypeVersion.version).label("max_version"),
         )
-        if latest is not None and not latest.template_uri:
-            total += 1
-    return total
+        .group_by(DocTypeVersion.doc_type_id)
+        .subquery()
+    )
+    total = await session.scalar(
+        select(func.count(DocTypeVersion.id))
+        .join(
+            latest_ver,
+            (DocTypeVersion.doc_type_id == latest_ver.c.doc_type_id)
+            & (DocTypeVersion.version == latest_ver.c.max_version),
+        )
+        .where(DocTypeVersion.template_uri.is_(None) | (DocTypeVersion.template_uri == ""))
+    )
+    return int(total or 0)
 
 
 # --- a document type's own template ------------------------------------------

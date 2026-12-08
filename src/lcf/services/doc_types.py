@@ -6,6 +6,7 @@ them would invalidate work already done (DESIGN decision 1).
 """
 
 from dataclasses import dataclass, field
+from uuid import UUID
 
 from pydantic import ValidationError
 from ruamel.yaml.error import MarkedYAMLError
@@ -229,6 +230,39 @@ async def usage(session: AsyncSession, key: str) -> dict[int, int]:
         .group_by(DocTypeVersion.version)
     )
     return {version: count for version, count in rows.all()}
+
+
+async def list_overview(
+    session: AsyncSession,
+) -> list[tuple[DocType, list[DocTypeVersion], dict[int, int]]]:
+    """Every document type with its versions (newest first) and per-version document counts.
+
+    Fetched in three batched queries instead of per-type lookups.
+    """
+    types = await list_types(session)
+    if not types:
+        return []
+
+    versions_by_type: dict[UUID, list[DocTypeVersion]] = {t.id: [] for t in types}
+    for ver in await session.scalars(
+        select(DocTypeVersion).order_by(DocTypeVersion.version.desc())
+    ):
+        bucket = versions_by_type.get(ver.doc_type_id)
+        if bucket is not None:
+            bucket.append(ver)
+
+    usage_by_type: dict[UUID, dict[int, int]] = {t.id: {} for t in types}
+    counts = await session.execute(
+        select(DocTypeVersion.doc_type_id, DocTypeVersion.version, func.count(Document.id))
+        .join(Document, Document.doc_type_version_id == DocTypeVersion.id, isouter=True)
+        .group_by(DocTypeVersion.doc_type_id, DocTypeVersion.version)
+    )
+    for doc_type_id, version, total in counts.all():
+        bucket = usage_by_type.get(doc_type_id)
+        if bucket is not None:
+            bucket[version] = total
+
+    return [(t, versions_by_type[t.id], usage_by_type[t.id]) for t in types]
 
 
 # The starting point for a new type: the smallest spec that lints, publishes, and
