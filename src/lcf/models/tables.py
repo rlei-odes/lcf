@@ -18,6 +18,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -145,7 +146,7 @@ class Document(Base):
     __tablename__ = "document"
 
     id: Mapped[UUID] = _pk()
-    doc_type_version_id: Mapped[UUID] = mapped_column(ForeignKey("doc_type_version.id"))
+    doc_type_version_id: Mapped[UUID] = mapped_column(ForeignKey("doc_type_version.id"), index=True)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="draft")
     created_at: Mapped[datetime] = _created()
@@ -353,7 +354,7 @@ class Proposal(Base):
     __tablename__ = "proposal"
 
     id: Mapped[UUID] = _pk()
-    block_id: Mapped[UUID] = mapped_column(ForeignKey("block.id", ondelete="CASCADE"))
+    block_id: Mapped[UUID] = mapped_column(ForeignKey("block.id", ondelete="CASCADE"), index=True)
     anchor: Mapped[dict | None] = mapped_column(Json)  # null = whole block
     proposed_value: Mapped[dict] = mapped_column(Json, nullable=False)
     remark: Mapped[str | None] = mapped_column(Text)  # null = nobody asked; this is a first draft
@@ -378,6 +379,10 @@ class Job(Base):
     """
 
     __tablename__ = "job"
+    __table_args__ = (
+        Index("ix_job_document_created", "document_id", "created_at"),
+        Index("ix_job_status_scope", "status", "scope"),
+    )
 
     id: Mapped[UUID] = _pk()
     document_id: Mapped[UUID | None] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"))
@@ -413,7 +418,9 @@ class Export(Base):
     __tablename__ = "export"
 
     id: Mapped[UUID] = _pk()
-    document_id: Mapped[UUID] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"))
+    document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("document.id", ondelete="CASCADE"), index=True
+    )
     format: Mapped[str] = mapped_column(String(20), nullable=False)
     uri: Mapped[str | None] = mapped_column(Text)
     filename: Mapped[str] = mapped_column(String(300), nullable=False)
@@ -432,7 +439,9 @@ class Assessment(Base):
     __tablename__ = "assessment"
 
     id: Mapped[UUID] = _pk()
-    document_id: Mapped[UUID] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"))
+    document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("document.id", ondelete="CASCADE"), index=True
+    )
     scope: Mapped[str] = mapped_column(String(100), nullable=False, default="document")
     passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = _created()
@@ -448,7 +457,9 @@ class CheckResult(Base):
     __tablename__ = "check_result"
 
     id: Mapped[UUID] = _pk()
-    assessment_id: Mapped[UUID] = mapped_column(ForeignKey("assessment.id", ondelete="CASCADE"))
+    assessment_id: Mapped[UUID] = mapped_column(
+        ForeignKey("assessment.id", ondelete="CASCADE"), index=True
+    )
     check_id: Mapped[str] = mapped_column(String(100), nullable=False)
     section_key: Mapped[str | None] = mapped_column(String(100))
     # deterministic | judged. Recorded rather than inferred: deterministic results
