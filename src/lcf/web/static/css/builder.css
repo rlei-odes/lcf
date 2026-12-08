@@ -1,0 +1,325 @@
+/* ---------------------------------------------------------------------------
+   The structured spec editor (ARCHITECTURE §15).
+
+   The rule builder's side is a form over a nested document, and the danger of
+   that is a wall of boxes. So: one thing open at a time, every row readable
+   collapsed, and a problem shown beside the field that caused it rather than in
+   a list at the bottom of the page.
+   --------------------------------------------------------------------------- */
+
+/* Laid out as steps, like the document flow: whether it can be published is
+   the builder's progress, so it sits where the flow's meter does. */
+.rail-status {
+  display: block; margin-top: var(--s2); font-size: 12px; font-weight: 600;
+  text-decoration: none;
+}
+nav.sections a.rail-status { padding: 0; background: none; box-shadow: none; }
+.rail-status.ok { color: var(--ok); }
+.rail-status.blocker { color: var(--blocker); }
+nav.builder-nav .rail-foot { display: flex; flex-direction: column; }
+nav.builder-nav .rail-sub code { font-size: 11px; }
+
+details.problems-fold > summary { cursor: pointer; font-weight: 600; }
+details.problems-fold[open] > summary { margin-bottom: var(--s2); }
+ol.phases .problem-count { margin-left: var(--s1); }
+
+/* Unsaved work is visible where it is, and the way on says it will save it. */
+.layout.builder .card:has(form.is-dirty[data-dirty]) { box-shadow: inset 3px 0 0 var(--warning); }
+details.item:has(form.is-dirty[data-dirty]) > summary::after,
+.layout.builder form.col-row.is-dirty > input[type=text] { border-color: var(--warning); }
+details.item:has(form.is-dirty[data-dirty]) > summary::after {
+  content: "unsaved"; margin-left: auto; padding: 1px 8px; border: 1px solid;
+  border-radius: 20px; font-size: 11px; font-weight: 600; color: var(--warning);
+}
+body:not(.has-unsaved) .if-unsaved, body.has-unsaved .if-clean { display: none; }
+.item-actions { margin-top: var(--s4); }
+.item-actions.just-saved .saved-note { display: inline; animation: saved-fade 2.6s ease-in forwards; }
+.item-actions.is-dirty .saved-note { display: none; }
+input.mono { font-family: var(--mono); font-size: 13px; }
+
+.card > h3 .info::after { bottom: auto; top: calc(100% + var(--s2)); }
+details.more-settings { margin: var(--s4) 0; border-top: 1px solid var(--line-2); padding-top: var(--s3); }
+details.more-settings > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--ink-2); }
+details.more-settings[open] > summary { margin-bottom: var(--s3); }
+.suggestion-why { display: block; }
+
+ul.suggest-from { list-style: none; padding: 0; margin: 0 0 var(--s3); }
+ul.suggest-from li {
+  display: flex; gap: var(--s2); align-items: baseline;
+  padding: var(--s2) 0; border-bottom: 1px solid var(--line-2);
+}
+ul.suggest-from li .item-name { flex: 1; min-width: 0; }
+ul.suggest-from li form { flex: none; }
+.guide-actions .spacer, .actions .spacer { margin-left: auto; }
+
+nav.builder-nav .nav-heading {
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--faint); margin: var(--s4) 0 var(--s1); padding: 0 var(--s2); font-weight: 650;
+}
+nav.builder-nav .nav-empty { padding: 0 var(--s2); }
+nav.builder-nav a { justify-content: flex-start; }
+nav.builder-nav .nav-add { margin: var(--s1) 0 var(--s4); }
+nav.builder-nav .nav-add input { font-size: 13px; padding: 7px var(--s3); }
+
+/* How many things are wrong below this point. Never a colour alone: it carries
+   the number, so it reads the same to anyone. */
+.problem-count {
+  margin-left: auto; flex: none;
+  font-size: 10.5px; font-family: var(--mono); font-weight: 700;
+  min-width: 18px; text-align: center; padding: 1px 6px; border-radius: 10px;
+  background: var(--blocker-soft); color: var(--blocker);
+}
+
+/* A row that opens into its own editor. Collapsed, it has to say enough that you
+   do not have to open it to know what it is. */
+details.item { border-top: 1px solid var(--line-2); }
+details.item:first-of-type { border-top: 0; }
+details.item > summary {
+  display: flex; gap: var(--s3); align-items: baseline;
+  padding: var(--s3) 2px; cursor: pointer; list-style: none;
+  border-radius: var(--radius-sm);
+}
+details.item > summary:hover { background: var(--sunken); }
+details.item > summary::-webkit-details-marker { display: none; }
+details.item > summary::before {
+  content: "▸"; font-family: var(--mono); color: var(--faint); flex: none;
+}
+details.item[open] > summary::before { content: "▾"; }
+details.item[open] > summary { font-weight: 600; }
+details.item .item-name { flex: 0 1 auto; min-width: 0; }
+details.item .item-meta {
+  flex: 1 1 8em; min-width: 0;
+  color: var(--muted); font-size: 12.5px; font-weight: 400;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+details.item .item-body {
+  padding: var(--s1) 2px var(--s5) var(--s5);
+  border-left: 2px solid var(--accent-soft); margin-left: 5px;
+}
+details.check-item > summary .mark { font-family: var(--mono); flex: none; }
+details.check-item.blocker > summary .mark { color: var(--blocker); }
+details.check-item.warning > summary .mark { color: var(--warning); }
+details.add-check > summary::before { content: none; }
+details.add-check > summary .item-name { color: var(--accent); }
+
+/* Quality criteria: the assistant's suggestions, and what the sections already check. */
+.suggest { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px dashed var(--line); }
+.suggest-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.suggest-buttons form { display: inline; }
+.check-summary { margin-top: var(--s3); }
+.check-summary-section { font-weight: 600; color: var(--ink); text-decoration: none; }
+.check-summary-section:hover { text-decoration: underline; }
+.check-summary ul { margin: var(--s1) 0 0; padding-left: var(--s4); }
+.check-summary li { margin: 2px 0; font-size: 13.5px; }
+.check-summary li .item-name { font-weight: 550; margin-right: var(--s2); }
+.check-summary li a { color: var(--ink-2); }
+
+/* Two fields side by side, where they are read as a pair. */
+.row { display: flex; gap: var(--s4); }
+.row > .field { flex: 1; min-width: 0; }
+@media (max-width: 620px) { .row { flex-direction: column; gap: 0; } }
+
+/* A choice, with the consequence spelled out next to it rather than in a
+   tooltip: severity is the case that matters (ARCHITECTURE §15.4). */
+fieldset.choices {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: var(--s3) var(--s4) var(--s3); margin: 0 0 var(--s4);
+  background: var(--panel-2);
+}
+fieldset.choices legend { font-size: 13px; font-weight: 600; padding: 0 var(--s1); }
+label.option {
+  display: flex; gap: var(--s2); align-items: baseline;
+  font-weight: 400; font-size: 14px; margin: var(--s1) 0;
+}
+label.option input { width: auto; flex: none; }
+fieldset.choices .indent { padding-left: var(--s6); }
+label.inline-check { margin: 0; display: flex; justify-content: center; }
+label.inline-check input { width: auto; }
+
+/* The database step offers two backends. The form for one appears once it has
+   been chosen and neither before that, so there is nothing to submit until a
+   choice is made. */
+.backend-pick .pane, .backend-pick .actions { display: none; }
+.backend-pick:has(input[name=backend]:checked) .no-pick { display: none; }
+.backend-pick:has(input[name=backend]:checked) .actions { display: flex; }
+.backend-pick:has(#be-postgres:checked) .pane-postgres,
+.backend-pick:has(#be-turso:checked) .pane-turso { display: block; }
+
+/* Add-one-more, at the foot of every list. Deliberately the same shape
+   everywhere, so it is recognisable rather than read each time. */
+form.add-row {
+  display: flex; gap: var(--s2); align-items: center;
+  margin-top: var(--s3); padding-top: var(--s3); border-top: 1px dashed var(--line);
+}
+form.add-row input[type=text] { flex: 1; }
+form.add-row select { width: auto; }
+
+/* Move and delete. Quiet until wanted: they sit beside things people are
+   reading, not things they are about to press. */
+.rowtools { display: inline-flex; gap: var(--s1); align-items: center; }
+.rowtools form { display: inline; }
+.rowtools-right { margin-left: auto; }
+button.tool {
+  padding: 3px var(--s2); font-size: 13px; line-height: 1.4;
+  color: var(--muted); border-color: transparent; background: transparent; box-shadow: none;
+}
+button.tool:hover { color: var(--ink); border-color: var(--line); background: var(--panel); }
+button.tool.danger:hover { color: var(--blocker); border-color: var(--blocker); }
+button.quiet { color: var(--muted); border-color: transparent; box-shadow: none; }
+button.quiet:hover { color: var(--blocker); border-color: var(--blocker); }
+
+/* The key, and the only way to change it. Folded away because it is identity,
+   not a label, and renaming it is a refactor (ARCHITECTURE §15.2). */
+.under-form { margin-top: var(--s4); }
+details.rename > summary {
+  font-family: var(--mono); font-size: 12px; color: var(--muted);
+  cursor: pointer; list-style: none;
+}
+details.rename > summary::-webkit-details-marker { display: none; }
+details.rename > summary::after { content: "  ✎"; }
+details.rename > summary:hover { color: var(--accent); }
+details.rename form { margin-top: var(--s2); max-width: 460px; }
+details.rename .row { align-items: center; }
+details.rename .row input { flex: 1; }
+details.rename .row button { flex: none; }
+
+details.quiet-details > summary {
+  font-size: 13px; color: var(--muted); cursor: pointer; margin-bottom: var(--s2);
+}
+
+/* Columns of a table, edited in place. A form nested inside a form's editor:
+   named `subform` rather than `sub`, which the app bar's subtitle already owns. */
+.subform { margin-top: var(--s5); padding-top: var(--s1); border-top: 1px solid var(--line-2); }
+.subform h4 { margin-top: var(--s4); }
+/* Header and rows on one grid, so a heading sits over what it names. */
+.col-grid {
+  display: grid; gap: var(--s2); align-items: center;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) auto;
+}
+.col-grid.with-required { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 64px auto; }
+.col-head { font-size: 12px; font-weight: 650; color: var(--muted); padding: var(--s2) 0 var(--s1); }
+.col-head span:nth-child(3) { text-align: center; }
+form.col-row { padding: var(--s2) 0 0; border-top: 1px solid var(--line-2); }
+form.col-row .col-buttons { display: flex; gap: var(--s1); }
+form.col-row .col-values { grid-column: 1 / -1; }
+form.col-row .col-values textarea { font-size: 13px; min-height: 62px; }
+form.col-row > .field-problem { grid-column: 1 / -1; }
+.col-tools {
+  display: flex; gap: var(--s3); align-items: center;
+  margin: 2px 0 var(--s2); font-size: 12px; color: var(--muted);
+}
+.col-tools code { font-family: var(--mono); }
+
+/* The sentence this check will produce, shown as it is built. It is the same
+   string `draft_block` composes into the prompt, which is the whole point:
+   the check is the instruction (DESIGN §5.8). */
+.told {
+  margin: var(--s4) 0 var(--s1); padding: var(--s3) var(--s4);
+  border-left: 3px solid var(--accent); background: var(--accent-soft);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.told .told-label {
+  display: block; font-size: 10.5px; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--accent-ink); font-weight: 650;
+}
+.told p { margin: var(--s1) 0 0; }
+
+/* The assembled prompt, read-only. Long, and meant to be read as a document. */
+pre.prompt {
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+  white-space: pre-wrap; word-wrap: break-word;
+  background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: var(--s4) var(--s5); max-height: 70vh; overflow-y: auto;
+}
+
+/* A form that matches what the server rendered has nothing to save, and says so
+   rather than offering a button that would do nothing. See static/dirty.js. */
+.saved-note { display: none; font-size: 12px; color: var(--ok); }
+.saved-note::before { content: "✓ "; }
+form.just-saved .saved-note { display: inline; animation: saved-fade 2.6s ease-in forwards; }
+@keyframes saved-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+form.is-dirty .saved-note { display: none; }
+
+/* Typing that a redraw could not simply put back: said where it happened, with
+   the choice left to the author. */
+.unsaved-kept {
+  margin: var(--s2) 0; padding: var(--s2) var(--s3);
+  background: var(--warning-soft); color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: var(--radius-sm); font-size: 13px;
+}
+.unsaved-kept pre {
+  margin: var(--s2) 0; max-height: 160px; overflow: auto;
+  white-space: pre-wrap; font: inherit; font-size: 12.5px; color: var(--ink-2);
+}
+.unsaved-actions { display: flex; gap: var(--s2); margin-top: var(--s2); }
+.unsaved-kept.floating {
+  position: fixed; right: var(--s4); bottom: var(--s4); z-index: 70;
+  width: min(420px, calc(100vw - 32px)); box-shadow: var(--lift-3);
+}
+/* Proposed answers are stored, but "Saved" would read as settled, and they are
+   not: nobody has confirmed them yet. */
+form[data-unconfirmed] .saved-note { display: none; }
+.why.blocker { color: var(--blocker); }
+
+/* An "i" that answers the one question these forms keep raising: does what I
+   type here reach the assistant? Hover or keyboard focus, no JS. */
+.info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; margin-left: 5px; vertical-align: middle;
+  border: 1px solid var(--line); border-radius: 50%;
+  font-size: 10px; font-weight: 700; font-style: italic; font-family: Georgia, serif;
+  color: var(--muted); cursor: help; position: relative; flex: none;
+}
+.info:hover, .info:focus { color: var(--accent); border-color: var(--accent); outline: none; }
+.info::after {
+  content: attr(data-info);
+  position: absolute; bottom: calc(100% + var(--s2)); left: -8px;
+  width: 300px; max-width: 78vw; padding: var(--s2) var(--s3); z-index: 40;
+  background: var(--ink); color: var(--bg);
+  border-radius: var(--radius-sm); font: 400 12.5px/1.5 var(--sans); font-style: normal;
+  text-transform: none; letter-spacing: 0; text-align: left;
+  opacity: 0; visibility: hidden; transition: opacity .12s;
+  box-shadow: var(--lift-3);
+}
+.info:hover::after, .info:focus::after { opacity: 1; visibility: visible; }
+/* Near the top of a card the tooltip would be clipped; drop it below instead. */
+.card > form > .field:first-of-type .info::after,
+.item-body > form > .field:first-of-type .info::after { bottom: auto; top: calc(100% + var(--s2)); }
+
+/* Delete now carries its word: it is the only tool on a row, so an unlabelled
+   glyph would be a guess. */
+.rowtools button.tool.danger { font-size: 12px; padding: var(--s1) var(--s3); }
+
+/* The picker above a read-only prompt: two selects that reload the view. */
+form.picker { align-items: flex-end; gap: var(--s4); }
+form.picker .field { margin-bottom: 0; }
+nav.builder-nav .nav-add { display: flex; gap: var(--s1); }
+nav.builder-nav .nav-add input { flex: 1; min-width: 0; }
+nav.builder-nav .nav-add button { flex: none; padding: 7px var(--s3); font-size: 13px; }
+
+/* The list of what is wrong, each line a way to get to it. A count with no route
+   to the cause is just an accusation. */
+.problem-link {
+  display: flex; gap: var(--s2); padding: var(--s2) 0; font-size: 13.5px;
+  border-top: 1px solid color-mix(in srgb, var(--blocker) 30%, transparent);
+  text-decoration: none; color: inherit;
+}
+.problem-link:first-of-type { border-top: 0; }
+.problem-link:hover { color: var(--blocker); }
+.problem-link .mark { font-family: var(--mono); color: var(--blocker); flex: none; }
+.problem-link .where { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.problem-link:hover .where { color: var(--blocker); }
+a.pill.needs_input { text-decoration: none; }
+a.pill.needs_input:hover { background: var(--blocker-soft); }
+
+/* An anchored problem is an error, and has to look like one beside a field that
+   otherwise looks fine. */
+.field-problem {
+  display: block; margin: var(--s1) 0 0; padding: var(--s1) var(--s3);
+  font-size: 12.5px; font-weight: 600; color: var(--blocker);
+  background: var(--blocker-soft); border-left: 3px solid var(--blocker);
+  border-radius: 0 4px 4px 0;
+}
+.field-problem::before { content: "✗ "; font-family: var(--mono); }
+

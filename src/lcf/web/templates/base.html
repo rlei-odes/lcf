@@ -8,6 +8,9 @@
      renders the page unstyled rather than broken, which reads as a design
      failure instead of a caching one. #}
   <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/builder.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/evidence.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/assistant.css') }}">
   <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
   {# htmx 2.0.11, vendored rather than pulled from a CDN: this runs on a private
      network with no egress. Nothing tracks it for us — there is no manifest for a
