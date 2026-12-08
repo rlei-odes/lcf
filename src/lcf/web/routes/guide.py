@@ -53,7 +53,7 @@ async def material_step(request: Request, document_id: UUID, job: UUID | None = 
             outcome = finished.result or {"sections": [], "placed": 0}
             if finished.error:
                 outcome = outcome | {"errors": [*(outcome.get("errors") or []), finished.error]}
-    running = await jobs.latest_for(document_id, "intake")
+    running = await jobs.latest_for(document_id, kind="intake")
     ctx = await _document_context(document_id, guide.MATERIAL)
     async with session() as s:
         ctx["items"] = await intake.items(s, document_id)

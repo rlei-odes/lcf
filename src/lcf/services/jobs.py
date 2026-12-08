@@ -193,12 +193,16 @@ async def get(job_id: UUID) -> Job | None:
         return await s.get(Job, job_id)
 
 
-async def latest_for(document_id: UUID, scope: str | None = None) -> Job | None:
-    """The most recent job for a document, optionally narrowed to one section."""
+async def latest_for(
+    document_id: UUID, scope: str | None = None, *, kind: str | None = None
+) -> Job | None:
+    """The most recent job for a document, optionally narrowed to a scope or kind."""
     async with session() as s:
         query = select(Job).where(Job.document_id == document_id)
         if scope is not None:
             query = query.where(Job.scope == scope)
+        if kind is not None:
+            query = query.where(Job.kind == kind)
         return await s.scalar(query.order_by(Job.created_at.desc()).limit(1))
 
 

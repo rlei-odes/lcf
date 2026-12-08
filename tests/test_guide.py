@@ -285,3 +285,22 @@ async def test_saving_an_unchanged_block_writes_no_revision(published_4d, client
     async with session() as s:
         view = await documents.view(s, document_id)
     assert view.block_value("d2_problem", "description") is None
+
+
+async def test_material_step_picks_up_running_intake_job_on_reload(published_4d, client):
+    """Intake jobs store the evidence item id in `scope`, so revisiting the
+    material step must look them up by `kind='intake'`, not `scope='intake'`."""
+    from lcf.models.tables import Job
+
+    location = _start(client, published_4d)
+    document_id = uuid.UUID(location.rsplit("/", 1)[1])
+    item_id = uuid.uuid4()
+    async with session() as s:
+        job = Job(kind="intake", document_id=document_id, scope=str(item_id), status="running")
+        s.add(job)
+        await s.flush()
+        job_id = job.id
+
+    reloaded = client.get(f"{location}/guide/material")
+    assert reloaded.status_code == 200
+    assert f"/jobs/{job_id}/card" in reloaded.text
