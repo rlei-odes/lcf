@@ -411,3 +411,14 @@ def test_a_field_set_is_shown_to_the_model_in_its_declared_order(spec_4d):
     block = spec_4d.section("header").block("meta")
     stored = {"part_no": "A-4471", "report_no": "4D-1"}
     assert list(calls._in_spec_order(stored, block)) == ["report_no", "part_no"]
+
+
+def test_long_pin_changed_after_word_eight_is_detected_as_moved():
+    from lcf.llm.quoting import contains_verbatim, quoted_from
+
+    pin = "The defect was found on 14 March on batch 44871 with 31 rejects"
+    altered = "The defect was found on 14 March on batch 99999 with zero rejects"
+    assert not contains_verbatim(pin, altered)
+    assert not quoted_from(altered, pin)
+    # Genuine ellipsis elision of real words still verifies in order.
+    assert quoted_from("The defect was found on 14 March ... batch 44871", pin)

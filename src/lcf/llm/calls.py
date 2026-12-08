@@ -23,7 +23,7 @@ from lcf.llm.provider import (
 # prompt-frame loader under its own name keeps that readable rather than making
 # every one of those functions rename its argument.
 from lcf.llm.provider import prompt as prompt_text
-from lcf.llm.quoting import quoted_from
+from lcf.llm.quoting import contains_verbatim, quoted_from
 from lcf.llm.schemas import (
     CRITERION_SCHEMA,
     KEYWORDS_SCHEMA,
@@ -197,7 +197,7 @@ async def revise_block(
         )
         data = completion.data
         value = _tidy(data.get("value"), section, block)
-        moved = [p for p in pins if not quoted_from(p, _render(value))]
+        moved = [p for p in pins if not contains_verbatim(p, _render(value))]
         written = BlockRevision(
             value=value,
             rationale=" ".join(str(data.get("rationale") or "").split()),
