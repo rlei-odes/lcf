@@ -84,9 +84,35 @@ class Progress:
             logger.warning("job {}: progress tick dropped ({})", self.job_id, exc)
 
 
-async def enqueue(kind: str, document_id: UUID | None = None, scope: str | None = None) -> Job:
-    """Create the job row and start it. Returns as soon as the row exists."""
+async def enqueue(
+    kind: str, document_id: UUID | None = None, scope: str | None = None, *, dedupe: bool = True
+) -> Job:
+    """Create the job row and start it. Returns as soon as the row exists.
+
+    When `dedupe` is true and a scoped job of the same `(kind, document_id, scope)`
+    is already queued or running, returns that row instead of starting a second
+    copy of the same work.
+    """
     async with session() as s:
+        if dedupe and (document_id is not None or scope is not None):
+            existing_query = select(Job).where(
+                Job.kind == kind,
+                Job.status.in_(("queued", "running")),
+            )
+            existing_query = (
+                existing_query.where(Job.document_id == document_id)
+                if document_id is not None
+                else existing_query.where(Job.document_id.is_(None))
+            )
+            existing_query = (
+                existing_query.where(Job.scope == scope)
+                if scope is not None
+                else existing_query.where(Job.scope.is_(None))
+            )
+            existing = await s.scalar(existing_query.order_by(Job.created_at.desc()).limit(1))
+            if existing is not None:
+                return existing
+
         job = Job(kind=kind, document_id=document_id, scope=scope, status="queued")
         s.add(job)
         await s.flush()
@@ -97,6 +123,16 @@ async def enqueue(kind: str, document_id: UUID | None = None, scope: str | None 
     _running.add(task)
     task.add_done_callback(_running.discard)
     return detached
+
+
+async def shutdown() -> None:
+    """Cancel and wait for in-process jobs on this loop before the DB pool closes."""
+    loop = asyncio.get_running_loop()
+    tasks = [task for task in list(_running) if task.get_loop() is loop]
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 # What a job is called where someone reads it, rather than where it is dispatched.
@@ -139,15 +175,18 @@ async def _run(job_id: UUID, kind: str, document_id: UUID | None, scope: str | N
         )
         await _rotate_the_log()
     except asyncio.CancelledError:
-        await _update(job_id, status="failed", error="cancelled", finished_at=datetime.now(UTC))
-        await events.record(
-            "job.cancelled",
-            f"{title}{where} was cancelled",
-            category="job",
-            ok=False,
-            document_id=document_id,
-            meta=took(),
-        )
+        try:
+            await _update(job_id, status="failed", error="cancelled", finished_at=datetime.now(UTC))
+            await events.record(
+                "job.cancelled",
+                f"{title}{where} was cancelled",
+                category="job",
+                ok=False,
+                document_id=document_id,
+                meta=took(),
+            )
+        except Exception as exc:  # noqa: BLE001 — never swallow cancellation on shutdown
+            logger.warning("job {}: could not record cancellation ({})", job_id, exc)
         raise
     except Exception as exc:
         logger.exception("job {} ({}) failed", job_id, kind)

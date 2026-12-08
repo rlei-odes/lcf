@@ -171,3 +171,48 @@ async def test_a_restart_closes_off_what_the_last_process_left_running(published
         # Neither is in the way of asking again.
         await proposals.request_revision(s, ids[3], "d2_problem", "description", "Again.")
         await discussion.post(s, ids[3], "d2_problem", "description", "Again?")
+
+
+async def test_enqueue_deduplicates_active_scoped_jobs(published, db, stub_handler):
+    gate = asyncio.Event()
+    runs = 0
+
+    async def slow(document_id, scope, progress):
+        nonlocal runs
+        runs += 1
+        await gate.wait()
+        return {"runs": runs}
+
+    stub_handler("test_dedupe", slow)
+
+    async with session() as s:
+        document = await documents.create(s, published.id, "Dedupe test")
+
+    first = await jobs.enqueue("test_dedupe", document.id, "d2_problem")
+    second = await jobs.enqueue("test_dedupe", document.id, "d2_problem")
+    assert second.id == first.id
+
+    gate.set()
+    await _settle(first.id)
+    assert runs == 1
+
+    third = await jobs.enqueue("test_dedupe", document.id, "d2_problem")
+    assert third.id != first.id
+    await _settle(third.id)
+    assert runs == 2
+
+
+async def test_shutdown_drains_running_jobs(db, stub_handler):
+    started = asyncio.Event()
+
+    async def forever(document_id, scope, progress):
+        started.set()
+        await asyncio.Future()
+
+    stub_handler("test_forever", forever)
+    await jobs.enqueue("test_forever")
+    await asyncio.wait_for(started.wait(), timeout=5)
+    assert jobs._running
+
+    await jobs.shutdown()
+    assert not jobs._running

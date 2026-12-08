@@ -38,6 +38,7 @@ async def lifespan(_: FastAPI):
         except Exception as exc:  # noqa: BLE001 — never stop the app starting
             logger.warning("could not close off interrupted work: {}", exc)
     yield
+    await jobs.shutdown()
     await db.dispose()
 
 

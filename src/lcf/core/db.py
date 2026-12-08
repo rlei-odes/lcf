@@ -144,7 +144,7 @@ async def session() -> AsyncIterator[AsyncSession]:
         try:
             yield s
             await s.commit()
-        except Exception:
+        except BaseException:
             await s.rollback()
             raise
     for work in s.info.pop("after_commit", ()):
