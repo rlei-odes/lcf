@@ -60,9 +60,15 @@ class DraftOutcome:
 
 @jobs.handler("draft_section")
 async def draft_section_job(document_id: UUID, section_key: str | None, progress) -> dict:
-    """Job entry point. Gets its own session — it outlives the request that queued it."""
+    """Job entry point. Releases its DB session before calling the model."""
+    key = str(section_key)
     async with db_session() as s:
-        outcome = await draft_section(s, document_id, str(section_key), progress=progress)
+        spec, view, spec_section = await _prepare_draft(s, document_id, key)
+    wanted, results = await _run_draft_calls(
+        view, spec, spec_section, only_empty=True, progress=progress
+    )
+    async with db_session() as s:
+        outcome = await _persist_drafts(s, document_id, key, wanted, results)
     return {
         "proposals": len(outcome.created),
         "gaps": outcome.gaps,
@@ -70,31 +76,20 @@ async def draft_section_job(document_id: UUID, section_key: str | None, progress
     }
 
 
-async def draft_section(
-    session: AsyncSession,
-    document_id: UUID,
-    section_key: str,
-    only_empty: bool = True,
-    progress=None,
-) -> DraftOutcome:
-    """Draft a section, one narrow call per block.
-
-    Nothing here writes content. Every call produces a pending proposal the author
-    must act on, and gaps the author must answer.
-    """
+async def _prepare_draft(session: AsyncSession, document_id: UUID, section_key: str):
     from lcf.services.documents import load
 
-    document, spec = await load(session, document_id)
+    _, spec = await load(session, document_id)
     view = await load_view(session, document_id)
     spec_section = spec.section(section_key)
     if spec_section is None:
         raise NotFound(f"no section {section_key!r}")
+    return spec, view, spec_section
 
+
+async def _run_draft_calls(view, spec, spec_section, *, only_empty: bool, progress=None):
+    section_key = spec_section.key
     style = resolve_style(spec, spec_section)
-    created: list[Proposal] = []
-    gaps: list[dict[str, str]] = []
-    errors: list[str] = []
-
     wanted = [
         b
         for b in spec_section.blocks
@@ -117,6 +112,19 @@ async def draft_section(
                     await progress.step(f"Drafted {spec_block.label}")
 
     results = await asyncio.gather(*(one(b) for b in wanted), return_exceptions=True)
+    return wanted, results
+
+
+async def _persist_drafts(
+    session: AsyncSession,
+    document_id: UUID,
+    section_key: str,
+    wanted: list,
+    results: list,
+) -> DraftOutcome:
+    created: list[Proposal] = []
+    gaps: list[dict[str, str]] = []
+    errors: list[str] = []
 
     for spec_block, draft in zip(wanted, results, strict=True):
         if isinstance(draft, LLMUnavailable | LLMMalformed):
@@ -154,6 +162,25 @@ async def draft_section(
 
     await session.flush()
     return DraftOutcome(created, gaps, errors)
+
+
+async def draft_section(
+    session: AsyncSession,
+    document_id: UUID,
+    section_key: str,
+    only_empty: bool = True,
+    progress=None,
+) -> DraftOutcome:
+    """Draft a section, one narrow call per block.
+
+    Nothing here writes content. Every call produces a pending proposal the author
+    must act on, and gaps the author must answer.
+    """
+    spec, view, spec_section = await _prepare_draft(session, document_id, section_key)
+    wanted, results = await _run_draft_calls(
+        view, spec, spec_section, only_empty=only_empty, progress=progress
+    )
+    return await _persist_drafts(session, document_id, section_key, wanted, results)
 
 
 class NotRevisable(Exception):
@@ -245,13 +272,124 @@ async def request_revision(
     return turn
 
 
+@dataclass
+class _ReviseInput:
+    turn_id: UUID
+    block_id: UUID
+    section_key: str
+    block_key: str
+    spec: Any
+    spec_section: Any
+    spec_block: Any
+    view: Any
+    remark: str
+    pins: list[str]
+    previous: Any
+    history: list[tuple[str, str]]
+    focus: str
+
+
+async def _prepare_revise(session: AsyncSession, turn_id: UUID) -> _ReviseInput:
+    turn = await session.get(Proposal, turn_id)
+    if turn is None:
+        raise NotFound(f"no turn {turn_id}")
+
+    block = await session.get(Block, turn.block_id)
+    section = await session.get(Section, block.section_id)
+    document_id = section.document_id
+    _, spec = await _load(session, document_id)
+    spec_section = spec.section(section.key)
+    spec_block = spec_section.block(block.key)
+    view = await load_view(session, document_id)
+    return _ReviseInput(
+        turn_id=turn.id,
+        block_id=block.id,
+        section_key=section.key,
+        block_key=block.key,
+        spec=spec,
+        spec_section=spec_section,
+        spec_block=spec_block,
+        view=view,
+        remark=turn.remark or "",
+        pins=[p.quote for p in await _pins_on(session, block.id)],
+        previous=await _live_candidate(session, block.id, excluding=turn.id),
+        history=await _history_on(session, block.id, excluding=turn.id),
+        focus=(turn.anchor or {}).get("focus") or "",
+    )
+
+
+async def _call_revise(ctx: _ReviseInput, progress=None):
+    if progress is not None:
+        await progress.start(1, "Reading what is there…")
+    revision = await calls.revise_block(
+        ctx.view,
+        ctx.spec_section,
+        ctx.spec_block,
+        resolve_style(ctx.spec, ctx.spec_section),
+        remark=ctx.remark,
+        pins=ctx.pins,
+        previous=ctx.previous,
+        history=ctx.history,
+        focus=ctx.focus,
+    )
+    if progress is not None:
+        await progress.step(f"Rewrote {ctx.spec_block.label}")
+    return revision
+
+
+async def _persist_revise(session: AsyncSession, ctx: _ReviseInput, revision) -> dict:
+    turn = await session.get(Proposal, ctx.turn_id)
+    if turn is None:
+        raise NotFound(f"no turn {ctx.turn_id}")
+
+    # An empty answer to a block that has content is the model declining — it
+    # says why in `rationale` — not a request to clear the block. Proposed as it
+    # came, Accept would wipe the block; the text being worked on is proposed
+    # instead, which reads as "no change" beside the explanation.
+    value = revision.value
+    working_on = (
+        ctx.previous
+        if ctx.previous is not None
+        else ctx.view.block_value(ctx.section_key, ctx.block_key)
+    )
+    if not revision.has_content and working_on:
+        value = working_on
+    turn.proposed_value = {"v": value}
+    turn.rationale = revision.rationale or None
+    # Left null: a rewrite does not report a confidence, because asking for one
+    # cost a retry per call and the model answered 1.0 to everything
+    # (`revise_response_schema`).
+    # Whole-block output, so there is no span to anchor — what this records is
+    # what the rewrite was held to, which changes as the author pins and unpins.
+    anchor = {"focus": ctx.focus} if ctx.focus else {}
+    if ctx.pins:
+        anchor |= {"pins": ctx.pins, "moved": revision.moved}
+    turn.anchor = anchor or None
+    turn.status = Status.PENDING
+
+    for other in await _pending_on(session, ctx.block_id):
+        if other.id != turn.id:
+            other.status = Status.SUPERSEDED
+            other.decided_at = datetime.now(UTC)
+
+    await session.flush()
+    return {
+        "block": ctx.spec_block.label,
+        "moved": revision.moved,
+        "errors": [],
+    }
+
+
 @jobs.handler("revise_block")
 async def revise_block_job(document_id: UUID, scope: str | None, progress) -> dict:
-    """Job entry point. `scope` is the turn the author opened."""
+    """Job entry point. `scope` is the turn the author opened; no DB session held across LLM."""
     turn_id = UUID(str(scope))
     try:
         async with db_session() as s:
-            outcome = await revise(s, turn_id, progress=progress)
+            ctx = await _prepare_revise(s, turn_id)
+        revision = await _call_revise(ctx, progress=progress)
+        async with db_session() as s:
+            outcome = await _persist_revise(s, ctx, revision)
     except (LLMUnavailable, LLMMalformed) as exc:
         logger.error("revise {} failed: {}", turn_id, exc)
         async with db_session() as s:
@@ -275,70 +413,9 @@ async def revise(session: AsyncSession, turn_id: UUID, progress=None) -> dict:
     is one draft in front of the author at a time, and the ones before it are the
     transcript rather than a queue of things to decide.
     """
-    turn = await session.get(Proposal, turn_id)
-    if turn is None:
-        raise NotFound(f"no turn {turn_id}")
-
-    block = await session.get(Block, turn.block_id)
-    section = await session.get(Section, block.section_id)
-    document_id = section.document_id
-    _, spec = await _load(session, document_id)
-    spec_section = spec.section(section.key)
-    spec_block = spec_section.block(block.key)
-    view = await load_view(session, document_id)
-
-    pins = [p.quote for p in await _pins_on(session, block.id)]
-    previous = await _live_candidate(session, block.id, excluding=turn.id)
-    focus = (turn.anchor or {}).get("focus") or ""
-
-    if progress is not None:
-        await progress.start(1, "Reading what is there…")
-    revision = await calls.revise_block(
-        view,
-        spec_section,
-        spec_block,
-        resolve_style(spec, spec_section),
-        remark=turn.remark or "",
-        pins=pins,
-        previous=previous,
-        history=await _history_on(session, block.id, excluding=turn.id),
-        focus=focus,
-    )
-    if progress is not None:
-        await progress.step(f"Rewrote {spec_block.label}")
-
-    # An empty answer to a block that has content is the model declining — it
-    # says why in `rationale` — not a request to clear the block. Proposed as it
-    # came, Accept would wipe the block; the text being worked on is proposed
-    # instead, which reads as "no change" beside the explanation.
-    value = revision.value
-    working_on = previous if previous is not None else view.block_value(section.key, block.key)
-    if not revision.has_content and working_on:
-        value = working_on
-    turn.proposed_value = {"v": value}
-    turn.rationale = revision.rationale or None
-    # Left null: a rewrite does not report a confidence, because asking for one
-    # cost a retry per call and the model answered 1.0 to everything
-    # (`revise_response_schema`).
-    # Whole-block output, so there is no span to anchor — what this records is
-    # what the rewrite was held to, which changes as the author pins and unpins.
-    anchor = {"focus": focus} if focus else {}
-    if pins:
-        anchor |= {"pins": pins, "moved": revision.moved}
-    turn.anchor = anchor or None
-    turn.status = Status.PENDING
-
-    for other in await _pending_on(session, block.id):
-        if other.id != turn.id:
-            other.status = Status.SUPERSEDED
-            other.decided_at = datetime.now(UTC)
-
-    await session.flush()
-    return {
-        "block": spec_block.label,
-        "moved": revision.moved,
-        "errors": [],
-    }
+    ctx = await _prepare_revise(session, turn_id)
+    revision = await _call_revise(ctx, progress=progress)
+    return await _persist_revise(session, ctx, revision)
 
 
 async def turns_for(

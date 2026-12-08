@@ -101,33 +101,35 @@ async def record(session: AsyncSession, document_id: UUID, text: str) -> Evidenc
 
 @jobs.handler("intake")
 async def intake_job(document_id: UUID, scope: str | None, progress) -> dict:
-    """Job entry point. `scope` is the evidence item to distribute."""
+    """Job entry point. Releases its DB session before calling the model."""
+    item_id = UUID(str(scope))
     async with db_session() as s:
-        outcome = await distribute(s, document_id, UUID(str(scope)), progress=progress)
+        spec, text = await _prepare_intake(s, document_id, item_id)
+    work = await _run_intake_calls(spec, text, progress=progress)
+    async with db_session() as s:
+        outcome = await _persist_intake(s, document_id, item_id, work)
     return outcome.as_result()
 
 
-async def distribute(
-    session: AsyncSession, document_id: UUID, item_id: UUID, progress=None
-) -> IntakeOutcome:
-    """Map one evidence item across the sections, then prefill what it answers.
+@dataclass
+class _IntakeWork:
+    outcome: IntakeOutcome
+    assignments: list[tuple[int, Assignment]]
+    mean_confidence: float
+    proposed: list[tuple[SectionIntake, list]]
 
-    Both halves write, and both are committed together by the caller — but the
-    rows are only *issued* at the end, after the last model call has returned.
-    A write held open across a call that takes a minute holds its rows for that
-    minute, and on Turso any other transaction that writes one of them in the
-    meantime fails rather than waits. `extraction.run` and `caption_job` keep
-    their writes out of the model's way for the same reason. Nothing here needs
-    the rows back, so deferring them costs nothing and the transaction is
-    unchanged on either backend.
-    """
-    document, spec = await load(session, document_id)
+
+async def _prepare_intake(session: AsyncSession, document_id: UUID, item_id: UUID):
+    _, spec = await load(session, document_id)
     item = await session.get(EvidenceItem, item_id)
     if item is None or item.document_id != document_id:
         raise NotFound(f"no evidence item {item_id} on this document")
+    return spec, item.text or ""
 
+
+async def _run_intake_calls(spec, text: str, progress=None) -> _IntakeWork:
     s = settings()
-    parts = split_text(item.text or "", s.intake_chunk_chars, s.intake_chunk_tolerance)
+    parts = split_text(text, s.intake_chunk_chars, s.intake_chunk_tolerance)
     unread = sum(len(p) for p in parts[s.intake_max_parts :])
     parts = parts[: s.intake_max_parts]
     if progress is not None:
@@ -205,53 +207,22 @@ async def distribute(
     order = {key: i for i, key in enumerate(spec.section_keys)}
     outcome.sections.sort(key=lambda s: order.get(s.key, 0))
 
-    await _prefill(session, document_id, spec, outcome, by_section, context, progress)
-
-    for _, assignment in assignments:
-        session.add(
-            EvidenceLink(
-                evidence_id=item.id,
-                section_key=assignment.section_key,
-                quote=assignment.quote,
-                why=assignment.why or None,
-                confidence=mean_confidence,
-            )
-        )
-    await session.flush()
-
-    logger.info(
-        "intake {}: {} passage(s) placed, {} discarded",
-        document_id,
-        outcome.placed,
-        outcome.discarded,
-    )
-    return outcome
+    proposed = await _call_prefill(spec, outcome, by_section, context, progress)
+    return _IntakeWork(outcome, assignments, mean_confidence, proposed)
 
 
-async def _prefill(
-    session: AsyncSession,
-    document_id: UUID,
+async def _call_prefill(
     spec,
     outcome: IntakeOutcome,
     by_section: dict[str, list[str]],
     context: dict[str, str],
     progress,
-) -> None:
-    """Propose answers, one call per section that received material.
-
-    Each call gets the section's own passages *and* the parts of the paste they
-    came from, because the words that answer a question are not always the words
-    filed under its section (see `prefill_answers`). The parts, not the whole
-    paste, so a long paste does not make every one of these calls long.
-    Sections that received nothing are still skipped: a section the material
-    never touched is one the author should simply be asked
-    about, and a call over it could only guess.
-    """
+) -> list[tuple[SectionIntake, list]]:
+    """Propose answers, one call per section that received material."""
     targets = [s for s in outcome.sections if spec.section(s.key) and spec.section(s.key).questions]
     if not targets:
-        return
+        return []
 
-    already = await _answered_by_a_person(session, document_id)
     limit = asyncio.Semaphore(settings().llm_concurrency)
 
     async def one(entry: SectionIntake):
@@ -264,7 +235,7 @@ async def _prefill(
                     await progress.step(f"Read {entry.title}")
 
     results = await asyncio.gather(*(one(e) for e in targets), return_exceptions=True)
-
+    proposed_list: list[tuple[SectionIntake, list]] = []
     for entry, proposed in zip(targets, results, strict=True):
         if isinstance(proposed, LLMUnavailable | LLMMalformed):
             logger.error("prefill {} failed: {}", entry.key, proposed)
@@ -272,7 +243,15 @@ async def _prefill(
             continue
         if isinstance(proposed, BaseException):
             raise proposed
+        proposed_list.append((entry, proposed))
+    return proposed_list
 
+
+async def _persist_intake(
+    session: AsyncSession, document_id: UUID, item_id: UUID, work: _IntakeWork
+) -> IntakeOutcome:
+    already = await _answered_by_a_person(session, document_id)
+    for entry, proposed in work.proposed:
         # An answer a person gave is never overwritten by one the model derived.
         values = {
             p.question_key: p.value
@@ -286,6 +265,35 @@ async def _prefill(
             session, document_id, entry.key, values, source=ANSWER_PROPOSED, quotes=quotes
         )
         entry.prefilled = sorted(values)
+
+    for _, assignment in work.assignments:
+        session.add(
+            EvidenceLink(
+                evidence_id=item_id,
+                section_key=assignment.section_key,
+                quote=assignment.quote,
+                why=assignment.why or None,
+                confidence=work.mean_confidence,
+            )
+        )
+    await session.flush()
+
+    logger.info(
+        "intake {}: {} passage(s) placed, {} discarded",
+        document_id,
+        work.outcome.placed,
+        work.outcome.discarded,
+    )
+    return work.outcome
+
+
+async def distribute(
+    session: AsyncSession, document_id: UUID, item_id: UUID, progress=None
+) -> IntakeOutcome:
+    """Map one evidence item across the sections, then prefill what it answers."""
+    spec, text = await _prepare_intake(session, document_id, item_id)
+    work = await _run_intake_calls(spec, text, progress=progress)
+    return await _persist_intake(session, document_id, item_id, work)
 
 
 async def _answered_by_a_person(session: AsyncSession, document_id: UUID) -> dict[str, set[str]]:

@@ -84,11 +84,7 @@ async def report_for(session: AsyncSession, document_id: UUID) -> Report:
     return Report(results, judged_at, outstanding)
 
 
-async def run_full(
-    session: AsyncSession, document_id: UUID, progress=None
-) -> tuple[Assessment, Report]:
-    """Run everything, including the judgements, and store the result."""
-    view = await load_view(session, document_id)
+async def _evaluate_all(view, progress=None) -> Report:
     results = evaluate_document(view)
 
     work = pending_checks(view.spec)
@@ -109,16 +105,28 @@ async def run_full(
 
     judged = await asyncio.gather(*(judge(k, c, s) for k, c, s in work))
     results.extend(judged)
+    return Report(results, judged_at=datetime.now(UTC))
 
-    report = Report(results, judged_at=datetime.now(UTC))
-    await _store(session, document_id, report)
+
+async def run_full(
+    session: AsyncSession, document_id: UUID, progress=None
+) -> tuple[Assessment, Report]:
+    """Run everything, including the judgements, and store the result."""
+    view = await load_view(session, document_id)
+    report = await _evaluate_all(view, progress=progress)
+    await _store(session, document_id, view.spec, report)
     return await _latest_row(session, document_id), report
 
 
 @jobs.handler("assess")
 async def assess_job(document_id: UUID, scope: str | None, progress) -> dict:
+    """Job entry point. Releases its DB session before calling the model."""
+    del scope
     async with db_session() as s:
-        _, report = await run_full(s, document_id, progress=progress)
+        view = await load_view(s, document_id)
+    report = await _evaluate_all(view, progress=progress)
+    async with db_session() as s:
+        await _store(s, document_id, view.spec, report)
     return {
         "passed": report.passed,
         "blockers": len(report.blockers),
@@ -127,11 +135,11 @@ async def assess_job(document_id: UUID, scope: str | None, progress) -> dict:
     }
 
 
-async def _store(session: AsyncSession, document_id: UUID, report: Report) -> None:
+async def _store(session: AsyncSession, document_id: UUID, spec, report: Report) -> None:
     assessment = Assessment(document_id=document_id, passed=report.passed)
     session.add(assessment)
     await session.flush()
-    judged_ids = {c.id for _, c, _ in pending_checks((await load_view(session, document_id)).spec)}
+    judged_ids = {c.id for _, c, _ in pending_checks(spec)}
     for result in report.results:
         session.add(
             CheckResultRow(

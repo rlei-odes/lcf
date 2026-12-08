@@ -215,7 +215,9 @@ async def add_file(
     # Stored either way. A repeat is still a file somebody dropped in, and the
     # one thing they may want from it is to download it and see that it is the
     # same file.
-    source.uri = _store(case_id, source.id, filename or "upload", data, media_type)
+    source.uri = await asyncio.to_thread(
+        _store, case_id, source.id, filename or "upload", data, media_type
+    )
     session.add(source)
     await touch(session, case_id)
     await session.flush()
@@ -299,30 +301,73 @@ def _store(
 async def parse_source_job(document_id: UUID | None, scope: str | None, progress) -> dict:
     """Job entry point. `scope` is the source to parse.
 
-    Jobs carry a document id; a case is not a document, so the case's work is
-    scoped by id with a null document instead. That needed no schema change and
-    keeps one job table for the whole application.
+    Fetches bytes and parses/chunks them off the event loop with no DB session
+    held open, then writes the results in a short transaction.
     """
     del document_id
+    source_id = UUID(str(scope))
     async with db_session() as s:
-        source = await s.get(EvidenceSource, UUID(str(scope)))
+        source = await s.get(EvidenceSource, source_id)
         if source is None:
             raise NotFound(f"no source {scope}")
-        if progress is not None:
-            await progress.start(1, f"Reading {source.label}…")
-        data = _fetch(source)
-        outcome = await _absorb(s, source, data, progress=progress)
+        uri = source.uri
+        label = source.label
+        kind = source.kind
+        filename = source.filename
+        media_type = source.media_type
+
+    if progress is not None:
+        await progress.start(1, f"Reading {label}…")
+    if not uri:
+        raise Refused("that file was never stored, so it cannot be read back")
+    data = await asyncio.to_thread(storage.fetch, uri)
+
+    preparsed = None
+    if kind != "image" and not parse.is_image(media_type, filename):
+        preparsed = await asyncio.to_thread(
+            _parse_and_chunk, data, filename, media_type, settings().ingest_parser
+        )
+
+    async with db_session() as s:
+        source = await s.get(EvidenceSource, source_id)
+        if source is None:
+            raise NotFound(f"no source {scope}")
+        outcome = await _absorb(s, source, data, progress=progress, preparsed=preparsed)
     return outcome
 
 
-def _fetch(source: EvidenceSource) -> bytes:
-    if not source.uri:
-        raise Refused("that file was never stored, so it cannot be read back")
-    return storage.fetch(source.uri)
+@dataclass
+class _ParsedBundle:
+    parsed: parse.Parsed | None = None
+    chunks: list | None = None
+    language: str | None = None
+    language_confidence: float | None = None
+    error: str | None = None
+
+
+def _parse_and_chunk(data: bytes, filename: str, media_type: str, parser: str) -> _ParsedBundle:
+    """Run CPU-heavy parsing, language detection, and chunking synchronously in a worker thread."""
+    try:
+        parsed = parse.parse(data, filename, media_type, parser=parser)
+    except parse.ParseFailed as exc:
+        return _ParsedBundle(error=str(exc))
+    except Exception as exc:  # noqa: BLE001 — a parser crash is a failed source
+        logger.exception("source {} crashed the parser", filename)
+        return _ParsedBundle(error=f"{type(exc).__name__}: {exc}")
+
+    detected, confidence = lang.detect(parsed.text)
+    chunks = chunking.chunk_source(parsed, budget=settings().ingest_chunk_chars)
+    return _ParsedBundle(
+        parsed=parsed, chunks=chunks, language=detected, language_confidence=confidence
+    )
 
 
 async def _absorb(
-    session: AsyncSession, source: EvidenceSource, data: bytes, progress=None
+    session: AsyncSession,
+    source: EvidenceSource,
+    data: bytes,
+    progress=None,
+    preparsed: _ParsedBundle | None = None,
 ) -> dict:
     """Parse one source, chunk it, harvest its images, recurse into attachments.
 
@@ -343,31 +388,26 @@ async def _absorb(
         await session.flush()
         return {"images": found, "chunks": 0}
 
-    try:
-        parsed = parse.parse(data, source.filename, source.media_type, parser=chosen)
-    except parse.ParseFailed as exc:
+    bundle = preparsed or await asyncio.to_thread(
+        _parse_and_chunk, data, source.filename, source.media_type, chosen
+    )
+    if bundle.error is not None or bundle.parsed is None:
         source.status = "failed"
-        source.error = str(exc)
+        source.error = bundle.error
         await session.flush()
-        logger.info("source {} could not be parsed: {}", source.id, exc)
-        return {"error": str(exc)}
-    except Exception as exc:  # noqa: BLE001 — a parser crash is a failed source
-        source.status = "failed"
-        source.error = f"{type(exc).__name__}: {exc}"
-        await session.flush()
-        logger.exception("source {} crashed the parser", source.id)
-        return {"error": source.error}
+        logger.info("source {} could not be parsed: {}", source.id, bundle.error)
+        return {"error": bundle.error}
 
-    text = parsed.text
-    detected, confidence = lang.detect(text)
-    source.text = text
+    parsed = bundle.parsed
+    chunks = bundle.chunks or []
+    source.text = parsed.text
     source.pages = parsed.pages
     source.status = "parsed"
     source.error = None
     source.parser = "docling" if "parsed with docling" in parsed.notes else "builtin"
     if not source.language_set:
-        source.language = detected
-        source.language_confidence = confidence
+        source.language = bundle.language
+        source.language_confidence = bundle.language_confidence
     source.sender = parsed.sender
     source.sender_name = parsed.sender_name
     source.sender_domain = mail.domain_of(parsed.sender)
@@ -376,7 +416,6 @@ async def _absorb(
     source.meta = (parsed.meta or {}) | ({"notes": parsed.notes} if parsed.notes else {})
 
     await session.execute(delete(EvidenceChunk).where(EvidenceChunk.source_id == source.id))
-    chunks = chunking.chunk_source(parsed, budget=settings().ingest_chunk_chars)
     for piece in chunks:
         session.add(
             EvidenceChunk(
@@ -464,14 +503,21 @@ async def _harvest(
     seen = set(
         await session.scalars(select(EvidenceAsset.sha256).where(EvidenceAsset.case_id == case_id))
     )
-    harvest = image_tools.harvest(found, seen=seen)
+    harvest = await asyncio.to_thread(image_tools.harvest, found, seen)
 
     for image in harvest.images:
-        uri = _store(case_id, source.id, f"{image.sha256[:16]}.img", image.data, image.media_type)
+        uri = await asyncio.to_thread(
+            _store, case_id, source.id, f"{image.sha256[:16]}.img", image.data, image.media_type
+        )
         if uri is None:
             continue
-        thumb = _store(
-            case_id, source.id, f"{image.sha256[:16]}.thumb.webp", image.thumbnail, "image/webp"
+        thumb = await asyncio.to_thread(
+            _store,
+            case_id,
+            source.id,
+            f"{image.sha256[:16]}.thumb.webp",
+            image.thumbnail,
+            "image/webp",
         )
         session.add(
             EvidenceAsset(
@@ -1020,12 +1066,13 @@ async def describe_asset(asset_id: UUID) -> None:
 
     async with db_session() as s:
         asset = await get_asset(s, asset_id)
-        data = asset_bytes(asset)
         media_type = asset.media_type
+    data = await asyncio.to_thread(asset_bytes, asset)
     if data is None:
         raise Refused("That image is no longer stored.")
 
-    captions = await caption_images([image_tools.for_call(data, media_type)])
+    prepared = await asyncio.to_thread(image_tools.for_call, data, media_type)
+    captions = await caption_images([prepared])
     if not captions:
         return
     async with db_session() as s:
@@ -1070,12 +1117,15 @@ async def caption_job(document_id: UUID | None, scope: str | None, progress) -> 
             for a in await assets_of(s, case_id)
             if a.status != "dismissed" and not (a.caption or "").strip()
         ]
-        loaded: list[tuple[UUID, bytes, str]] = []
-        for asset in pending:
-            data = asset_bytes(asset)
-            if data:
-                shrunk, media_type = image_tools.for_call(data, asset.media_type)
-                loaded.append((asset.id, shrunk, media_type))
+
+    loaded: list[tuple[UUID, bytes, str]] = []
+    for asset in pending:
+        data = await asyncio.to_thread(asset_bytes, asset)
+        if data:
+            shrunk, media_type = await asyncio.to_thread(
+                image_tools.for_call, data, asset.media_type
+            )
+            loaded.append((asset.id, shrunk, media_type))
 
     if not loaded:
         return {"captioned": 0, "images": 0}
