@@ -5,7 +5,8 @@ than with a confirmation the browser has to act on — the server stays the only
 authority on what the document is.
 """
 
-from typing import Any
+import asyncio
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -208,7 +209,7 @@ async def download_export(export_id: UUID):
     """Re-download something already produced, from object storage."""
     async with session() as s:
         export = await exports.get(s, export_id)
-    data = exports.fetch(export)
+    data = await asyncio.to_thread(exports.fetch, export)
     if data is None:
         return HTMLResponse("This export is no longer stored.", status_code=404)
     return Response(
@@ -246,7 +247,10 @@ async def save_block(request: Request, document_id: UUID, key: str, block_key: s
     form = await request.form()
     async with session() as s:
         _, spec = await documents.load(s, document_id)
-        block = spec.section(key).block(block_key)
+        spec_section = spec.section(key)
+        block = spec_section.block(block_key) if spec_section else None
+        if block is None:
+            raise doc_types.NotFound(f"no block {key}.{block_key}")
         pasted = str(form.get("paste") or "").strip()
         value = (
             parse_pasted_table(block, pasted) if pasted else parse_block_value(block, dict(form))
@@ -322,21 +326,27 @@ async def passage_context(request: Request, link_id: UUID):
 
 @router.post("/evidence-links/{link_id}/remove", response_class=HTMLResponse)
 async def unlink_passage(
-    request: Request, link_id: UUID, document_id: str = Form(...), section: str = Form(...)
+    request: Request,
+    link_id: UUID,
+    document_id: Annotated[UUID, Form()],
+    section: Annotated[str, Form()],
 ):
     """A passage filed under the wrong section. Drafting stops reading it there."""
     async with session() as s:
         await intake.unlink(s, link_id)
-    return await _panel(request, UUID(document_id), section)
+    return await _panel(request, document_id, section)
 
 
 @router.post("/pins/{pin_id}/remove", response_class=HTMLResponse)
 async def unpin_passage(
-    request: Request, pin_id: UUID, document_id: str = Form(...), section: str = Form(...)
+    request: Request,
+    pin_id: UUID,
+    document_id: Annotated[UUID, Form()],
+    section: Annotated[str, Form()],
 ):
     async with session() as s:
         await proposals.unpin(s, pin_id)
-    return await _lane(request, UUID(document_id), section)
+    return await _lane(request, document_id, section)
 
 
 @router.post(
@@ -483,7 +493,10 @@ async def section_panel(request: Request, document_id: UUID, key: str, job: UUID
 
 @router.post("/proposals/{proposal_id}/accept", response_class=HTMLResponse)
 async def accept_proposal(
-    request: Request, proposal_id: UUID, document_id: str = Form(...), section: str = Form(...)
+    request: Request,
+    proposal_id: UUID,
+    document_id: Annotated[UUID, Form()],
+    section: Annotated[str, Form()],
 ):
     """Accept a draft as proposed, or — when the form carries the block's fields,
     as a draft shown in place does — as the author left it after editing."""
@@ -491,20 +504,26 @@ async def accept_proposal(
     async with session() as s:
         edited = None
         if form.get("block"):
-            _, spec = await documents.load(s, UUID(document_id))
-            block = spec.section(section).block(str(form["block"]))
+            _, spec = await documents.load(s, document_id)
+            spec_section = spec.section(section)
+            block = spec_section.block(str(form["block"])) if spec_section else None
+            if block is None:
+                raise doc_types.NotFound(f"no block {section}.{form['block']}")
             edited = parse_block_value(block, dict(form))
-        await proposals.accept(s, proposal_id, edited_value=edited)
-    return await _panel(request, UUID(document_id), section)
+        await proposals.accept(s, proposal_id, edited_value=edited, document_id=document_id)
+    return await _panel(request, document_id, section)
 
 
 @router.post("/proposals/{proposal_id}/reject", response_class=HTMLResponse)
 async def reject_proposal(
-    request: Request, proposal_id: UUID, document_id: str = Form(...), section: str = Form(...)
+    request: Request,
+    proposal_id: UUID,
+    document_id: Annotated[UUID, Form()],
+    section: Annotated[str, Form()],
 ):
     async with session() as s:
-        await proposals.reject(s, proposal_id)
-    return await _panel(request, UUID(document_id), section)
+        await proposals.reject(s, proposal_id, document_id=document_id)
+    return await _panel(request, document_id, section)
 
 
 async def _panel_context(

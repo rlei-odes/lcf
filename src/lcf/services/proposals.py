@@ -459,17 +459,23 @@ async def decided_for(session: AsyncSession, document_id: UUID, section_key: str
 
 
 async def accept(
-    session: AsyncSession, proposal_id: UUID, edited_value: Any = None, actor: str = "local"
+    session: AsyncSession,
+    proposal_id: UUID,
+    edited_value: Any = None,
+    actor: str = "local",
+    *,
+    document_id: UUID | None = None,
 ) -> None:
     """Turn a proposal into content. The only path by which model output is written."""
     proposal = await session.get(Proposal, proposal_id)
     if proposal is None:
         raise NotFound(f"no proposal {proposal_id}")
-    if proposal.status != Status.PENDING:
-        return  # already decided; accepting twice must not append twice
-
     block = await session.get(Block, proposal.block_id)
     section = await session.get(Section, block.section_id)
+    if document_id is not None and section.document_id != document_id:
+        raise NotFound(f"no proposal {proposal_id}")
+    if proposal.status != Status.PENDING:
+        return  # already decided; accepting twice must not append twice
     if edited_value is not None and same_value(edited_value, proposal.proposed_value["v"]):
         edited_value = None
     edited = edited_value is not None
@@ -516,11 +522,22 @@ def same_value(a: Any, b: Any) -> bool:
     return blank(a) == blank(b)
 
 
-async def reject(session: AsyncSession, proposal_id: UUID, actor: str = "local") -> None:
+async def reject(
+    session: AsyncSession,
+    proposal_id: UUID,
+    actor: str = "local",
+    *,
+    document_id: UUID | None = None,
+) -> None:
     """Refuse a proposal. The row stays — it is part of the record."""
     proposal = await session.get(Proposal, proposal_id)
     if proposal is None:
         raise NotFound(f"no proposal {proposal_id}")
+    if document_id is not None:
+        block = await session.get(Block, proposal.block_id)
+        section = await session.get(Section, block.section_id)
+        if section.document_id != document_id:
+            raise NotFound(f"no proposal {proposal_id}")
     if proposal.status != Status.PENDING:
         return
     proposal.status = Status.REJECTED

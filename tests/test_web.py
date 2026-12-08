@@ -428,6 +428,48 @@ async def test_read_upload_aborts_when_limit_is_exceeded():
     assert header == 'attachment; filename="evilname.docx"'
 
 
+async def test_unknown_block_and_cross_document_proposal_return_404(published_4d, client):
+    from lcf.models.tables import Block, Proposal, Section
+    from lcf.services import proposals
+
+    first = _new_document(client, published_4d)
+    second = _new_document(client, published_4d)
+    first_id = UUID(first.rsplit("/", 1)[1])
+    second_id = UUID(second.rsplit("/", 1)[1])
+
+    missing = client.post(
+        f"/documents/{first_id}/sections/no_such_section/blocks/description",
+        data={"value": "x"},
+    )
+    assert missing.status_code == 404
+
+    async with session() as s:
+        block = await s.scalar(
+            select(Block)
+            .join(Section, Block.section_id == Section.id)
+            .where(
+                Section.document_id == first_id,
+                Section.key == "d2_problem",
+                Block.key == "description",
+            )
+        )
+        prop = Proposal(
+            block_id=block.id, proposed_value={"v": "Draft"}, status=proposals.Status.PENDING
+        )
+        s.add(prop)
+        await s.flush()
+        prop_id = prop.id
+
+    wrong_doc = client.post(
+        f"/proposals/{prop_id}/accept",
+        data={"document_id": str(second_id), "section": "d2_problem"},
+    )
+    assert wrong_doc.status_code == 404
+    async with session() as s:
+        still_pending = await s.get(Proposal, prop_id)
+    assert still_pending.status == proposals.Status.PENDING
+
+
 async def test_the_export_record_distinguishes_unrun_from_failing(published_4d, client, sample_4d):
     """ "Shipped past 9 known problems" and "shipped without checking" are
     different admissions."""
