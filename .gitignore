@@ -17,3 +17,4 @@ logs/
 # when the app did not shut down cleanly, so closing the diagram is not enough.
 .$*.bkp
 *.dtmp
+docs_local/
