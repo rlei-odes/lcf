@@ -9,8 +9,8 @@ import io
 import json
 
 import pytest
+from docform import DocxTemplate
 from docx import Document as ReadDocx
-from docxtpl import DocxTemplate
 
 from lcf.engine.view import DocumentView
 from lcf.render import docx as docx_render

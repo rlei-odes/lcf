@@ -22,7 +22,7 @@ becoming an `image_ref` block in a document.
 | `image_ref` blocks in export | Render as `[image] caption` text in **both** docx paths, and as text in Markdown |
 | An accepted image reaching a document | Not built. Needs the seam in [EVIDENCE-DESK §11](EVIDENCE-DESK.md#11-the-seam-to-the-rest-of-the-app), or a direct upload on the section surface |
 
-The renderer half is the smaller one and now has bytes to place: docxtpl has `InlineImage`, and
+The renderer half is the smaller one and now has bytes to place: docform has `InlineImage`, and
 `BlockValue.rows` already carries the caption dicts, so it is a change to `_write_block` and
 `_write_tags` plus a decision about where the image comes from.
 
@@ -179,7 +179,7 @@ renders. The likely cause is python-docx's default template, which carries `styl
 is the first thing a rule builder sees.
 
 **Starter template loop tags read as clutter.** `{%tr %}` and `{%p %}` markers sit in their own
-table rows and paragraphs. That is the docxtpl form that survives an author restyling the table,
+table rows and paragraphs. That is the docform form that survives an author restyling the table,
 but it makes the file look noisier than the document it produces. A more compact idiom is worth
 testing against a restyled table before adopting.
 

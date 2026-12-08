@@ -71,7 +71,7 @@ an HTTP-first mandate did.
 | Migrations | Alembic | From commit 1 |
 | LLM client | `openai` SDK → vLLM | OpenAI-compatible, guided decoding |
 | Markdown | markdown-it-py | Parse, restrict, normalise (DESIGN §9) |
-| docx | docxtpl + python-docx | Jinja tags in a real Word template |
+| docx | docform + python-docx | Jinja tags in a real Word template |
 | Object storage | boto3 → versitygw | |
 | Logging | loguru | |
 | Lint / test | ruff, pytest | |
@@ -913,10 +913,10 @@ Nothing here should be written by hand if a proven library exists.
 
 | Need | Library | Why this one |
 |---|---|---|
-| docx from template | **docxtpl** | Jinja in a real Word file; designers keep control of branding. `{%tr %}` and `{%p %}` are why: a repeating row is the one thing python-docx cannot do against a designed table |
-| docx internals | **python-docx** | Underlies docxtpl; direct use for the plain renderer and for generating the starter template |
+| docx from template | **docform** | Jinja in a real Word file; designers keep control of branding. `{%tr %}` and `{%p %}` are why: a repeating row is the one thing python-docx cannot do against a designed table |
+| docx internals | **python-docx** | Underlies docform; direct use for the plain renderer and for generating the starter template |
 | Markdown → RichText | **markdown-it-py** | Prose blocks are markdown, and `{{ }}` would print the asterisks. Token stream in, runs out ([§16.3](#163-prose-is-markdown-and-word-is-not)) |
-| Rich markdown → docx | **pypandoc** + `reference.docx` | Only if docxtpl's RichText proves too limited for prose formatting |
+| Rich markdown → docx | **pypandoc** + `reference.docx` | Only if docform's RichText proves too limited for prose formatting |
 
 ### Infrastructure
 
@@ -1292,7 +1292,7 @@ its structure beside it.
 | *(the value itself)* | every kind | `{{ d1_team.members }}` — flattened to text |
 | `.rows` / `.columns` | table, keyvalue, image_ref | `{%tr for row in d1_team.members.rows %}` — a real Word table row, repeated, in the designer's table style |
 | `.items` | list | `{%p for item in x.items %}` |
-| `.paragraphs` / `.rich` | prose | docxtpl `RichText`; markdown emphasis becomes Word runs |
+| `.paragraphs` / `.rich` | prose | docform `RichText`; markdown emphasis becomes Word runs |
 | `.filled` | every kind | `{% if x.filled %}` — drop an empty chapter |
 
 Also in scope: `{{ title }}`, `{{ doc_type }}`, `{{ section.title }}`, and `sections` as an ordered

@@ -23,10 +23,10 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from docform import DocxTemplate, RichText
 from docx import Document as NewDocument
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
-from docxtpl import DocxTemplate, RichText
 from jinja2 import TemplateSyntaxError, nodes
 from jinja2.sandbox import SandboxedEnvironment
 from markdown_it import MarkdownIt
@@ -35,8 +35,8 @@ from lcf.engine.view import DocumentView
 from lcf.spec.models import Block, BlockKind, DocTypeSpec, Section
 
 # What a template may say. `{{ a.b }}`, `{{r a.b }}`, and the statement forms
-# docxtpl adds for repeating a table row (`{%tr %}`) or a paragraph (`{%p %}`).
-# The `r` of docxtpl's RichText form must be followed by space, or this eats the
+# docform adds for repeating a table row (`{%tr %}`) or a paragraph (`{%p %}`).
+# The `r` of docform's RichText form must be followed by space, or this eats the
 # `r` of `{{ row.name }}` and lints a section called `ow`.
 EXPR = re.compile(r"{{[-\s]*(?:r\s)?\s*(.+?)[-\s]*}}", re.DOTALL)
 STMT = re.compile(r"{%[a-z]*[-\s]+(.+?)[-\s]*%}", re.DOTALL)
@@ -538,7 +538,7 @@ def _tag_table(doc, ref: str, columns: list[tuple[str, str]], *, header: bool) -
     """A Word table whose body row repeats, so the author's table style survives.
 
     Same shape as the paragraph loop: a control row, the row that repeats, and a
-    closing control row. Putting the tags in their own rows is the form docxtpl
+    closing control row. Putting the tags in their own rows is the form docform
     is unambiguous about, and an author who drags the table into their own style
     keeps the loop intact.
     """

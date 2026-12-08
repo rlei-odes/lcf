@@ -544,7 +544,7 @@ Three exports off one canonical representation, none privileged:
 |---|---|
 | **JSON** | Canonical. Sections, typed blocks, revisions, assessment. The machine-readable handover — to an ERP, a DMS, or the next tool in the chain |
 | **Markdown** | Human-readable, diffable, pasteable. Falls straight out of the block model |
-| **docx** | The deliverable, via docxtpl: a real Word template with logo, fonts and CI already applied, `{{ }}` tags where content goes |
+| **docx** | The deliverable, via docform: a real Word template with logo, fonts and CI already applied, `{{ }}` tags where content goes |
 
 One template per document type, versioned with it. Template tags are linted against spec keys at
 publish time, so a template referencing a section that no longer exists fails then — not at export
