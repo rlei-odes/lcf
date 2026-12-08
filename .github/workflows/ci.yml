@@ -96,3 +96,53 @@ jobs:
           # it is an invalid workflow file, and the whole run is rejected before
           # any job starts.
           LCF_STORAGE_DIR: ${{ runner.temp }}/lcf-storage
+
+  test-turso:
+    # Turso's BEGIN CONCURRENT MVCC and SQLite dialect differ sharply from
+    # PostgreSQL. Running the full suite on both catches dialect and write-write
+    # conflict regressions that Postgres alone cannot see.
+    runs-on: ubuntu-latest
+
+    env:
+      LCF_S3_ENDPOINT: ""
+      LCF_LLM_BASE_URL: ""
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.2
+        with:
+          python-version: "3.13"
+
+      - name: Install the locked dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Migrate (Turso)
+        run: uv run alembic upgrade head
+        env:
+          LCF_DB_URL: sqlite+aioturso:///${{ runner.temp }}/lcf-test.db
+
+      - name: Test (Turso)
+        run: uv run pytest -q
+        env:
+          LCF_DB_URL: sqlite+aioturso:///${{ runner.temp }}/lcf-test.db
+          LCF_STORAGE_DIR: ${{ runner.temp }}/lcf-storage
+
+  audit:
+    # Audits the exact pinned runtime graph from uv.lock against OSV/PyPA
+    # advisories without adding pip-audit to the application's lockfile.
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.2
+        with:
+          python-version: "3.13"
+
+      - name: Audit locked dependencies
+        run: |
+          uv export --frozen --no-dev --no-emit-project --no-hashes -o "${{ runner.temp }}/requirements.txt"
+          uvx pip-audit -r "${{ runner.temp }}/requirements.txt"
