@@ -84,3 +84,23 @@ def test_a_bare_fragment_is_refused():
 def test_a_field_the_model_did_reach_is_kept():
     text = closed('{"value": "a draft", "gaps": [], "confidence": 0.8')
     assert text == '{"value": "a draft", "gaps": [], "confidence": 0.8}'
+
+
+def test_config_reload_clears_cached_llm_client_and_probes(monkeypatch):
+    from lcf.core.config import reload
+    from lcf.llm import provider
+
+    monkeypatch.setenv("LCF_LLM_BASE_URL", "http://first.local:8000/v1")
+    reload()
+    first = provider.client()
+    provider._probed[("http://first.local:8000/v1", "m")] = (0.0, True, "ok")
+
+    monkeypatch.setenv("LCF_LLM_BASE_URL", "http://second.local:8000/v1")
+    reload()
+    second = provider.client()
+
+    assert first is not second
+    assert str(second.base_url).startswith("http://second.local:8000/v1")
+    assert provider._probed == {}
+    monkeypatch.undo()
+    reload()

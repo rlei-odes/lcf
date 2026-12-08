@@ -169,12 +169,15 @@ def reload() -> Settings:
     """Re-read the env file after it has been written.
 
     Every cache that holds a derived value has to go with it, or the app keeps
-    serving the old database on a new configuration.
+    serving the old database, storage or LLM endpoint on a new configuration.
     """
     from lcf.core import db
+    from lcf.llm import provider
     from lcf.storage import store
 
     settings.cache_clear()
     db.forget()
     store.cache_clear()
+    provider.client.cache_clear()
+    provider._probed.clear()
     return settings()
