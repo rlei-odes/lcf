@@ -54,7 +54,7 @@ class Settings(BaseSettings):
         env_prefix="LCF_", env_file=env_file(), env_file_encoding="utf-8", extra="ignore"
     )
 
-    host: str = "0.0.0.0"
+    host: str = "0.0.0.0"  # noqa: S104 — default bind for container/LAN deployments
     port: int = 8090
     log_level: str = "INFO"
     debug: bool = False

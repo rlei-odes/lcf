@@ -49,7 +49,7 @@ def storage():
         from lcf.storage.s3 import client as s3
 
         s3().list_buckets()
-    except Exception as exc:  # noqa: BLE001 — any failure to reach it is a skip
+    except Exception as exc:
         pytest.skip(f"object storage not reachable: {exc}")
 
 

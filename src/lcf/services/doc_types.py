@@ -156,7 +156,7 @@ def review(text: str) -> Review:
         line = getattr(exc.problem_mark, "line", None)
         where = f"line {line + 1}" if line is not None else "YAML"
         return Review(None, [Problem(where, exc.problem or str(exc))])
-    except Exception as exc:  # ruamel raises a family of these
+    except Exception as exc:  # noqa: BLE001 — ruamel raises a family of these
         return Review(None, [Problem("YAML", str(exc))])
     return review_data(data)
 

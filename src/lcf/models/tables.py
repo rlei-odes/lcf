@@ -34,7 +34,7 @@ from sqlalchemy.sql.functions import FunctionElement
 Json = JSON().with_variant(JSONB(), "postgresql")
 
 
-class wall_clock(FunctionElement):  # noqa: N801 — a SQL function, named like one
+class wall_clock(FunctionElement):
     """Statement time, not transaction time, for a column that orders rows.
 
     `CURRENT_TIMESTAMP` would be the obvious SQLite spelling and is useless

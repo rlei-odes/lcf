@@ -590,7 +590,7 @@ def sentence(req: Spec) -> str:
     }
     try:
         return describe_requirement(Requirement.model_validate(probe))
-    except Exception:
+    except (ValueError, TypeError):
         return ""
 
 

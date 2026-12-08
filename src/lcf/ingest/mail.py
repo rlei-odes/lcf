@@ -45,7 +45,7 @@ _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 def parse(data: bytes, filename: str = "") -> Parsed:
     try:
         message = message_from_bytes(data, policy=policy.default)
-    except Exception as exc:  # noqa: BLE001 — malformed MIME is varied and not ours
+    except Exception as exc:  # malformed MIME is varied and not ours
         raise ParseFailed(f"that email could not be read: {exc}") from exc
 
     subject = _header(message, "Subject")
@@ -334,21 +334,23 @@ class _Text(HTMLParser):
     the minority of mails that have no plain part.
     """
 
-    _BLOCKS = {
-        "p",
-        "div",
-        "br",
-        "tr",
-        "li",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "table",
-        "blockquote",
-    }
+    _BLOCKS = frozenset(
+        {
+            "p",
+            "div",
+            "br",
+            "tr",
+            "li",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "table",
+            "blockquote",
+        }
+    )
 
     def __init__(self):
         super().__init__(convert_charrefs=True)

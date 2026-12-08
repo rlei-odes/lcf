@@ -203,7 +203,7 @@ def fetch(export: Export) -> bytes | None:
 
     try:
         return storage.fetch(export.uri)
-    except Exception as exc:
+    except storage.StorageError as exc:
         logger.error("could not fetch {}: {}", export.uri, exc)
         return None
 
@@ -216,7 +216,7 @@ def _store(document_id: UUID, rendered: Rendered) -> str | None:
     key = f"{document_id}/{datetime.now(UTC):%Y%m%dT%H%M%S}-{rendered.filename}"
     try:
         return storage.put(settings().s3_bucket_exports, key, rendered.data, rendered.content_type)
-    except Exception as exc:
+    except storage.StorageError as exc:
         logger.error("could not store export: {}", exc)
         return None
 

@@ -75,7 +75,10 @@ src = ["src", "tests"]
 extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "BLE", "S", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "ASYNC109", "BLE"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

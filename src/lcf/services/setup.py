@@ -656,9 +656,10 @@ async def _schema_state() -> tuple[bool, str]:
     from alembic.script import ScriptDirectory
 
     try:
-        root = Path(__file__).resolve().parents[3]
         head = await asyncio.to_thread(
-            lambda: ScriptDirectory(str(root / "alembic")).get_current_head()
+            lambda: ScriptDirectory(
+                str(Path(__file__).resolve().parents[3] / "alembic")
+            ).get_current_head()
         )
     except Exception as exc:  # noqa: BLE001
         return False, f"Could not read the migration history: {exc}"

@@ -188,7 +188,7 @@ async def _run(job_id: UUID, kind: str, document_id: UUID | None, scope: str | N
         except Exception as exc:  # noqa: BLE001 — never swallow cancellation on shutdown
             logger.warning("job {}: could not record cancellation ({})", job_id, exc)
         raise
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — top-level job boundary records any failure
         logger.exception("job {} ({}) failed", job_id, kind)
         await _update(
             job_id,

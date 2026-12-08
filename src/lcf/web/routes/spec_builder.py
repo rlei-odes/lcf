@@ -794,7 +794,7 @@ async def adopt_draft_yaml(request: Request, draft_id: UUID):
     text = form.get("yaml") or ""
     try:
         data = loader.to_data(text if isinstance(text, str) else "")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — ruamel raises a family of YAML errors
         async with session() as s:
             loaded = await drafts.load(s, draft_id)
         return page(

@@ -5,7 +5,7 @@ from lcf.spec.models import Severity
 
 
 class Outcome(StrEnum):
-    PASS = "pass"
+    PASS = "pass"  # noqa: S105 — check outcome, not a password
     FAIL = "fail"
     NOT_APPLICABLE = "not_applicable"
     # "We could not check" is not "it passed" and not "it failed". Collapsing it

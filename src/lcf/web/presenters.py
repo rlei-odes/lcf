@@ -131,7 +131,8 @@ _markdown.renderer.rules["blockquote_close"] = lambda tokens, idx, options, env:
 
 
 def chat_markdown(text: str) -> Markup:
-    return Markup(_markdown.render(text or ""))
+    # html=False and validateLink are enabled on `_markdown`, blocking raw HTML and unsafe URLs.
+    return Markup(_markdown.render(text or ""))  # noqa: S704
 
 
 # How sections, questions and the blocks of content are referred to on screen:

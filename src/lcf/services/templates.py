@@ -332,7 +332,7 @@ def fetch(version: DocTypeVersion) -> bytes | None:
 
     try:
         return storage.fetch(version.template_uri)
-    except Exception as exc:
+    except storage.StorageError as exc:
         logger.error("could not fetch template {}: {}", version.template_uri, exc)
         return None
 

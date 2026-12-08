@@ -598,5 +598,5 @@ async def reachable() -> bool:
     try:
         await client().models.list()
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 — reachability probe turns any failure into False
         return False

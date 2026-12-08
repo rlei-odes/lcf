@@ -176,7 +176,7 @@ def parse_commands(raw: object) -> list[Command]:
             continue
         try:
             out.append(Command.model_validate(entry))
-        except Exception:  # noqa: BLE001 — a stale command must not lose the rest
+        except ValueError:
             continue
     return out
 
