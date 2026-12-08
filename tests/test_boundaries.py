@@ -13,12 +13,48 @@ import pytest
 SRC = Path(__file__).resolve().parents[1] / "src/lcf"
 
 FORBIDDEN = {
-    "spec": ("sqlalchemy", "boto3", "lcf.models", "lcf.services", "lcf.storage"),
-    "engine": ("sqlalchemy", "boto3", "lcf.models", "lcf.services", "lcf.storage"),
+    "spec": (
+        "sqlalchemy",
+        "boto3",
+        "lcf.models",
+        "lcf.services",
+        "lcf.storage",
+        "fastapi",
+        "lcf.web",
+    ),
+    "engine": (
+        "sqlalchemy",
+        "boto3",
+        "lcf.models",
+        "lcf.services",
+        "lcf.storage",
+        "fastapi",
+        "lcf.web",
+    ),
     # The evidence desk's ingest package: bytes and text in, dataclasses out.
     # That is what keeps the parser, the chunker and the ranker testable with a
     # bytestring and an assertion, which is most of what can go wrong in there.
-    "ingest": ("sqlalchemy", "boto3", "lcf.models", "lcf.services", "lcf.storage", "fastapi"),
+    "ingest": (
+        "sqlalchemy",
+        "boto3",
+        "lcf.models",
+        "lcf.services",
+        "lcf.storage",
+        "fastapi",
+        "lcf.web",
+    ),
+    # Renderers are pure functions of spec + document view -> bytes/text.
+    "render": (
+        "sqlalchemy",
+        "boto3",
+        "lcf.models",
+        "lcf.services",
+        "lcf.storage",
+        "fastapi",
+        "lcf.web",
+    ),
+    # The service layer is the contract: plain typed Python functions, no HTTP.
+    "services": ("fastapi", "starlette", "lcf.web"),
 }
 
 
@@ -58,6 +94,12 @@ def test_engine_may_import_spec():
     """The dependency is allowed in exactly one direction — confirm it exists."""
     found = {i for path in python_files("engine") for i in imports_of(path)}
     assert any(i.startswith("lcf.spec") for i in found)
+
+
+def test_engine_does_not_import_render():
+    """Checking and state derivation must not know about output formats."""
+    for path in python_files("engine"):
+        assert not any(i.startswith("lcf.render") for i in imports_of(path))
 
 
 def test_deterministic_checks_import_nothing_heavy():
