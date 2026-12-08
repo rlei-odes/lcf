@@ -122,8 +122,7 @@ lcf/
 ├── docs/
 │   ├── DESIGN.md · ARCHITECTURE.md · BACKLOG.md · EVIDENCE-DESK.md
 │   └── examples/*.yaml
-├── .env.example
-└── docker-compose.yml
+└── .env.example
 ```
 
 `spec/`, `engine/`, `ingest/` and `render/` **know nothing of each other beyond data**. `engine/`

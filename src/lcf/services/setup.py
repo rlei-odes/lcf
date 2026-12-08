@@ -21,6 +21,7 @@ will properly close it is a role concept, which this product does not have yet.
 import asyncio
 import os
 import re
+import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -214,6 +215,16 @@ def backend_of(url: str) -> str:
     return "postgres" if url.strip() else ""
 
 
+def _sql_ident(name: str) -> str:
+    if re.fullmatch(r"[a-z_][a-z0-9_]*", name):
+        return name
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _sql_lit(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
 @dataclass
 class Database:
     host: str = "localhost"
@@ -228,29 +239,34 @@ class Database:
             f"{quote(self.password, safe='')}@{self.host}:{self.port}/{self.name}"
         )
 
-    def commands(self) -> list[tuple[str, str]]:
+    def commands(self) -> list[tuple[str, str, str]]:
         """Copy-paste ways to create what this configuration expects.
 
         Generated from the values typed in, never from an example, so the
         command and the configuration cannot drift apart.
         """
         pw = self.password or "choose-a-password"
+        sql_user = _sql_ident(self.user)
+        sql_db = _sql_ident(self.name)
+        create_role = f"CREATE ROLE {sql_user} LOGIN PASSWORD {_sql_lit(pw)};"
+        create_db = f"CREATE DATABASE {sql_db} OWNER {sql_user};"
         return [
             (
                 "If PostgreSQL is already running on this machine",
                 "Create the role and the database inside it. Needs an account that "
                 "may create databases — usually the postgres superuser:",
-                f"sudo -u postgres psql -c \"CREATE ROLE {self.user} LOGIN PASSWORD '{pw}';\" "
-                f'\\\n  -c "CREATE DATABASE {self.name} OWNER {self.user};"',
+                f"sudo -u postgres psql -c {shlex.quote(create_role)} "
+                f"\\\n  -c {shlex.quote(create_db)}",
             ),
             (
                 "If you have no PostgreSQL at all",
                 "Start one in Docker. It creates the role and the database on first "
                 "boot, so there is nothing else to run:",
-                f"docker run -d --name lcf-postgres -p {self.port}:5432 \\\n"
+                f"docker run -d --name lcf-postgres -p {shlex.quote(f'{self.port}:5432')} \\\n"
                 f"  -v lcf-pgdata:/var/lib/postgresql/data \\\n"
-                f"  -e POSTGRES_USER={self.user} -e POSTGRES_PASSWORD={pw} "
-                f"-e POSTGRES_DB={self.name} \\\n  postgres:18",
+                f"  -e {shlex.quote(f'POSTGRES_USER={self.user}')} "
+                f"-e {shlex.quote(f'POSTGRES_PASSWORD={pw}')} "
+                f"-e {shlex.quote(f'POSTGRES_DB={self.name}')} \\\n  postgres:18",
             ),
         ]
 

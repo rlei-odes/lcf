@@ -127,6 +127,38 @@ def test_service_urls_must_be_http_or_https():
             setup.check_http_url(bad)
 
 
+def test_database_commands_shell_quote_and_sql_escape_special_characters():
+    import shlex
+
+    db = setup.Database(
+        host="localhost",
+        port="5432",
+        name='my"db',
+        user="app-user",
+        password="p'w $HOME; rm -rf /",
+    )
+    cmds = db.commands()
+    assert len(cmds) == 2
+
+    psql_cmd = cmds[0][2].replace("\\\n", " ")
+    psql_tokens = shlex.split(psql_cmd)
+    assert psql_tokens[:4] == ["sudo", "-u", "postgres", "psql"]
+    c_args = [psql_tokens[i + 1] for i, tok in enumerate(psql_tokens) if tok == "-c"]
+    assert c_args == [
+        "CREATE ROLE \"app-user\" LOGIN PASSWORD 'p''w $HOME; rm -rf /';",
+        'CREATE DATABASE "my""db" OWNER "app-user";',
+    ]
+
+    docker_cmd = cmds[1][2].replace("\\\n", " ")
+    docker_tokens = shlex.split(docker_cmd)
+    env_args = [docker_tokens[i + 1] for i, tok in enumerate(docker_tokens) if tok == "-e"]
+    assert env_args == [
+        "POSTGRES_USER=app-user",
+        "POSTGRES_PASSWORD=p'w $HOME; rm -rf /",
+        'POSTGRES_DB=my"db',
+    ]
+
+
 # --- what the migration step reports -----------------------------------------
 
 
