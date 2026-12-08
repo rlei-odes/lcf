@@ -33,6 +33,12 @@ class _Turso(AioTursoDialect):
         dbapi.has_stop = False
         return dbapi
 
+    def do_terminate(self, dbapi_connection):
+        if hasattr(dbapi_connection, "terminate"):
+            dbapi_connection.terminate()
+        else:
+            dbapi_connection.close()
+
     def get_table_names(self, connection, schema=None, **kw):
         names = super().get_table_names(connection, schema=schema, **kw)
         return [n for n in names if not n.startswith("__turso_internal")]
