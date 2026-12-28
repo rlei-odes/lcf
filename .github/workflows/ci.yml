@@ -145,7 +145,11 @@ jobs:
         with:
           python-version: "3.13"
 
+      # CVE-2026-137940 is pillow's ImageMath crashing on a crafted TIFF. Nothing
+      # here uses ImageMath, and no fixed release exists. Drop the exception once
+      # one does.
       - name: Audit locked dependencies
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes -o "${{ runner.temp }}/requirements.txt"
-          uvx pip-audit -r "${{ runner.temp }}/requirements.txt"
+          uvx pip-audit -r "${{ runner.temp }}/requirements.txt" \
+            --ignore-vuln CVE-2026-137940
