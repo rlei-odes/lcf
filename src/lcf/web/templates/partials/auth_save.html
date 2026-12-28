@@ -1,0 +1,14 @@
+<div class="auth-banner {{ 'ok' if ok else 'fail' }}">
+  <span class="mark">{{ '✓' if ok else '✗' }}</span>
+  <div>
+    <strong>{{ 'Saved' if ok else 'Could not save settings' }}</strong>
+    <div>{{ message }}</div>
+    {% if problems %}
+    <ul class="plain" style="margin:var(--s2) 0 0">
+      {% for field, msg in problems.items() %}
+      <li><code>{{ field }}</code> — {{ msg }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</div>

@@ -24,6 +24,7 @@ from lcf.services import (
     jobs,
     proposals,
 )
+from lcf.web.auth import actor_of
 from lcf.web.forms import parse_block_value, parse_pasted_table
 from lcf.web.pages import content_disposition, page
 from lcf.web.presenters import section_panel_context
@@ -255,7 +256,9 @@ async def save_block(request: Request, document_id: UUID, key: str, block_key: s
         value = (
             parse_pasted_table(block, pasted) if pasted else parse_block_value(block, dict(form))
         )
-        result = await documents.set_block(s, document_id, key, block_key, value)
+        result = await documents.set_block(
+            s, document_id, key, block_key, value, actor=actor_of(request)
+        )
     return await _panel(request, document_id, key, dependents=result.dependents)
 
 
@@ -510,7 +513,9 @@ async def accept_proposal(
             if block is None:
                 raise doc_types.NotFound(f"no block {section}.{form['block']}")
             edited = parse_block_value(block, dict(form))
-        await proposals.accept(s, proposal_id, edited_value=edited, document_id=document_id)
+        await proposals.accept(
+            s, proposal_id, edited_value=edited, actor=actor_of(request), document_id=document_id
+        )
     return await _panel(request, document_id, section)
 
 
@@ -522,7 +527,7 @@ async def reject_proposal(
     section: Annotated[str, Form()],
 ):
     async with session() as s:
-        await proposals.reject(s, proposal_id, document_id=document_id)
+        await proposals.reject(s, proposal_id, actor=actor_of(request), document_id=document_id)
     return await _panel(request, document_id, section)
 
 

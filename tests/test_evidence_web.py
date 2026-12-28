@@ -10,7 +10,6 @@ import re
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from tests import fixtures
 
@@ -18,15 +17,8 @@ from lcf.core.db import session
 from lcf.ingest.commands import Command
 from lcf.models.tables import EvidenceCase, EvidenceRun, EvidenceSource, QuestionSet
 from lcf.services import evidence
-from lcf.web.app import app
 
 FORMAT_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-
-
-@pytest.fixture
-def client(db):
-    with TestClient(app) as c:
-        yield c
 
 
 @pytest.fixture

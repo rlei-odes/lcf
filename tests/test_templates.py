@@ -11,7 +11,6 @@ import uuid
 
 import pytest
 from docx import Document as ReadDocx
-from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from lcf.core.db import session
@@ -20,13 +19,6 @@ from lcf.render import docx as docx_render
 from lcf.services import doc_types
 from lcf.services import templates as templates_service
 from lcf.spec.models import Block, BlockKind, Section
-from lcf.web.app import app
-
-
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 @pytest.fixture

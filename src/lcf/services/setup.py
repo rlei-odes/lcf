@@ -41,6 +41,8 @@ WRITABLE = (
     "LCF_LLM_MODEL",
     "LCF_INTAKE_CHUNK_CHARS",
     "LCF_INTAKE_CHUNK_TOLERANCE",
+    "LCF_LDAP_SEARCH_BIND_PASSWORD",
+    "LCF_OIDC_CLIENT_SECRET",
 )
 
 
@@ -568,6 +570,12 @@ class State:
     def done(self) -> bool:
         return all(s.done for s in self.required)
 
+    def by_key(self, key: str) -> Step:
+        for s in self.steps:
+            if s.key == key:
+                return s
+        raise KeyError(key)
+
 
 async def state() -> State:
     """Where setup has got to, recomputed rather than remembered: the deployer
@@ -580,6 +588,8 @@ async def state() -> State:
         db_ok, db_detail = await test_database(s.db_url)
         if db_ok:
             schema_ok, schema_detail = await _schema_state()
+
+    admin_ok, admin_detail = await _admin_state(schema_ok)
 
     # Tested for both backends. The local one needs nothing configured, which is
     # not the same as working: a storage directory that is read-only or owned by
@@ -611,6 +621,13 @@ async def state() -> State:
                 schema_detail,
             ),
             Step(
+                "admin",
+                "Administrator account",
+                "First login — gates setup, admin, and lets you configure LDAPS or OIDC.",
+                admin_ok,
+                admin_detail,
+            ),
+            Step(
                 "storage",
                 "Storage",
                 "Where exports and Word templates are kept.",
@@ -634,6 +651,31 @@ async def state() -> State:
             ),
         ]
     )
+
+
+async def _admin_state(schema_ok: bool) -> tuple[bool, str]:
+    """Whether an initial administrator account exists."""
+    if not schema_ok:
+        return False, "Waiting on the schema."
+
+    from lcf.core.db import session as db_session
+    from lcf.services import auth, directory
+
+    try:
+        async with db_session() as s:
+            if not await auth.has_users(s):
+                return False, "No administrator account yet. Create one below to lock down setup."
+            d = await directory.load(s)
+    except Exception as exc:  # noqa: BLE001
+        return False, f"{type(exc).__name__}: {exc}"
+
+    labels = {
+        "local": "local accounts",
+        "ldap": "LDAPS (Active Directory)",
+        "oidc": "OIDC",
+    }
+    method_label = labels.get(d.method, d.method)
+    return True, f"Administrator account ready · sign-in method: {method_label}."
 
 
 async def _house_state(schema_ok: bool) -> tuple[bool, str]:

@@ -35,6 +35,9 @@ dependencies = [
     "bm25s>=0.2",
     "PyStemmer>=2.2",
     "py3langid>=0.3",
+    # Login against Active Directory over LDAPS (pure Python) and OIDC HTTP calls.
+    "ldap3>=2.9.1",
+    "httpx2>=2.13",
 ]
 
 [project.scripts]
@@ -94,3 +97,6 @@ testpaths = ["tests"]
 # `python -m pytest`. Without it, a plain `pytest` — which is what `uv run pytest`
 # and most CI recipes do — fails at collection.
 pythonpath = ["src", "."]
+filterwarnings = [
+    "ignore:(tagMap|typeMap) is deprecated:DeprecationWarning:ldap3\\.utils\\.asn1",
+]

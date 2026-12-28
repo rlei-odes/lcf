@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% block title %}Authentication · Admin · Lancy Content Flow{% endblock %}
+{% block subtitle %}authentication{% endblock %}
+
+{% block content %}
+<div class="layout split">
+
+  <nav class="sections card" data-spy>
+    <div class="rail-head">
+      <p class="rail-title">Authentication</p>
+      <div class="rail-sub">
+        active:
+        {% if directory.method == 'ldap' %}LDAPS (Active Directory)
+        {% elif directory.method == 'oidc' %}OpenID Connect
+        {% else %}Local accounts{% endif %}
+      </div>
+    </div>
+    <a href="#auth-settings"><span class="step-n">1</span>
+      <span class="step-name">Sign-in &amp; provider</span></a>
+    <a href="#auth-test"><span class="step-n">2</span>
+      <span class="step-name">Test user sign-in</span></a>
+    <a href="#auth-accounts"><span class="step-n">3</span>
+      <span class="step-name">Accounts</span>
+      <span class="step-count">{{ users|length }}</span></a>
+
+    <div class="actions" style="margin-top:var(--s4)">
+      <a href="/admin" style="font-size:13px">← Admin overview</a>
+      <a href="/setup" style="font-size:13px">Setup →</a>
+    </div>
+  </nav>
+
+  <div class="auth-workspace">
+    {# --- 1. Sign-in method, configuration & Quick test --- #}
+    <div class="card" id="auth-settings">
+      <div class="block-head">
+        <span class="step-of">Step 1</span>
+        <span class="pill complete">in-app config</span>
+      </div>
+      <h2>Sign-in method &amp; configuration</h2>
+      <p class="lead">
+        Choose how people sign in to Lancy Content Flow. Run <strong>Quick test</strong>
+        at any time to verify your unsaved settings before saving them.
+      </p>
+
+      <form id="auth-form" class="auth-method-pick" hx-post="/admin/auth/save"
+            hx-target="#out-auth-save" hx-swap="innerHTML" hx-disabled-elt="find button">
+        <fieldset class="choices">
+          <legend>Sign-in method</legend>
+          <label class="option">
+            <input type="radio" name="method" value="local" id="am-local"
+                   {{ 'checked' if directory.method == 'local' }}>
+            <span>
+              <strong>Local accounts only</strong>
+              <span class="hint" style="display:inline">— usernames and passwords stored in LCF. No external server.</span>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="method" value="ldap" id="am-ldap"
+                   {{ 'checked' if directory.method == 'ldap' }}>
+            <span>
+              <strong>Active Directory / LDAPS</strong>
+              <span class="hint" style="display:inline">— bind over TLS (<code>ldaps://</code>) and read groups from <code>memberOf</code>.</span>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="method" value="oidc" id="am-oidc"
+                   {{ 'checked' if directory.method == 'oidc' }}>
+            <span>
+              <strong>OpenID Connect (OIDC)</strong>
+              <span class="hint" style="display:inline">— single sign-on with Keycloak, Microsoft Entra ID, Authentik, etc.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        {# --- Fallback local login toggle (shown for LDAP and OIDC) --- #}
+        <div class="pane pane-external" style="margin-top:var(--s3)">
+          <input type="hidden" name="local_login_present" value="1">
+          <label class="inline-check">
+            <input type="checkbox" name="local_login" value="1"
+                   {{ 'checked' if directory.local_login }}>
+            <span>
+              <strong>Keep local accounts enabled as fallback</strong>
+              <span class="hint" style="display:inline">— lets your initial admin account sign in even if AD or the IdP is unreachable.</span>
+            </span>
+          </label>
+        </div>
+
+        {# --- LDAPS settings --- #}
+        <div class="pane pane-ldap">
+          <h4 style="margin-top:var(--s4)">Active Directory / LDAPS connection</h4>
+          <div class="row">
+            <div class="field">
+              <label for="ldap-url">LDAPS server URL</label>
+              <input type="text" id="ldap-url" name="url" value="{{ directory.url or '' }}"
+                     placeholder="ldaps://dc.corp.example:636">
+              <div class="hint">Must use <code>ldaps://</code> so passwords never cross the network in clear text.</div>
+            </div>
+            <div class="field" style="max-width:130px">
+              <label for="ldap-timeout">Timeout (s)</label>
+              <input type="number" id="ldap-timeout" name="timeout_s" min="1" max="120"
+                     value="{{ directory.timeout_s }}">
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="ldap-bind">Bind template</label>
+              <input type="text" id="ldap-bind" name="bind_template" value="{{ directory.bind_template }}"
+                     placeholder="{username}@corp.example">
+              <div class="hint"><code>{username}</code> is replaced at login. For AD use <code>{username}@domain.example</code> or <code>DOMAIN\{username}</code>.</div>
+            </div>
+            <div class="field">
+              <label for="ldap-base">Base DN</label>
+              <input type="text" id="ldap-base" name="base_dn" value="{{ directory.base_dn }}"
+                     placeholder="dc=corp,dc=example">
+              <div class="hint">Where user entries are searched underneath.</div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="ldap-user-attr">User attribute</label>
+              <input type="text" id="ldap-user-attr" name="user_attribute"
+                     value="{{ directory.user_attribute }}" placeholder="sAMAccountName">
+              <div class="hint"><code>sAMAccountName</code> on Active Directory, <code>uid</code> on OpenLDAP/lldap.</div>
+            </div>
+            <div class="field">
+              <label for="ldap-display-attr">Display name attribute</label>
+              <input type="text" id="ldap-display-attr" name="display_name_attribute"
+                     value="{{ directory.display_name_attribute }}" placeholder="displayName">
+            </div>
+          </div>
+
+          <h4 style="margin-top:var(--s4)">Lookup account &amp; role groups <span class="hint" style="display:inline;font-weight:400">(optional)</span></h4>
+          <div class="row">
+            <div class="field">
+              <label for="ldap-search-dn">Lookup / service account DN</label>
+              <input type="text" id="ldap-search-dn" name="search_bind_dn"
+                     value="{{ directory.search_bind_dn or '' }}"
+                     placeholder="CN=svc-lcf,OU=Service,DC=corp,DC=example">
+              <div class="hint">Optional. Without it, each user's own bind reads their directory entry.</div>
+            </div>
+            <div class="field">
+              <label for="ldap-search-pw">Lookup account password</label>
+              <input type="password" id="ldap-search-pw" name="search_bind_password"
+                     autocomplete="new-password"
+                     {{ 'disabled' if ldap_pw_shadowed }}
+                     placeholder="{{ 'set via environment variable' if ldap_pw_shadowed else ('already stored — leave empty to keep' if ldap_pw_set else '') }}">
+              <div class="hint">
+                {% if ldap_pw_shadowed %}
+                  Held in <code>LCF_LDAP_SEARCH_BIND_PASSWORD</code> environment variable.
+                {% elif ldap_pw_set %}
+                  Stored in <code>.env</code> (never shown here). Type a new value only to replace it.
+                {% else %}
+                  Saved to <code>.env</code> (mode 0600), never stored in the database.
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="ldap-admin-group">Administrator group DN</label>
+              <input type="text" id="ldap-admin-group" name="admin_group"
+                     value="{{ directory.admin_group or '' }}"
+                     placeholder="CN=LCF-Admins,OU=Groups,DC=corp,DC=example">
+              <div class="hint">Members can access Admin and Setup. Leave empty to manage via local admin only.</div>
+            </div>
+            <div class="field">
+              <label for="ldap-rb-group">Rule builder group DN</label>
+              <input type="text" id="ldap-rb-group" name="rule_builder_group"
+                     value="{{ directory.rule_builder_group or '' }}"
+                     placeholder="CN=LCF-RuleBuilders,OU=Groups,DC=corp,DC=example">
+              <div class="hint">Optional. Leave empty so every signed-in AD user can edit document types.</div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="ldap-ca">CA certificate (PEM) <span class="hint" style="display:inline">— optional</span></label>
+            <textarea id="ldap-ca" name="ca_pem" rows="3" class="mono"
+                      placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----">{{ directory.ca_pem or '' }}</textarea>
+            <div class="hint">Paste your internal/AD root CA certificate if the DC uses an enterprise PKI certificate.</div>
+          </div>
+        </div>
+
+        {# --- OIDC settings --- #}
+        <div class="pane pane-oidc">
+          <h4 style="margin-top:var(--s4)">OpenID Connect provider</h4>
+          <div class="field">
+            <label for="oidc-issuer">Issuer URL</label>
+            <input type="text" id="oidc-issuer" name="oidc_issuer"
+                   value="{{ directory.oidc_issuer or '' }}"
+                   placeholder="https://idp.corp.example/realms/corp">
+            <div class="hint">The provider's HTTPS issuer URL (where <code>/.well-known/openid-configuration</code> lives).</div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="oidc-client-id">Client ID</label>
+              <input type="text" id="oidc-client-id" name="oidc_client_id"
+                     value="{{ directory.oidc_client_id }}" placeholder="lcf">
+            </div>
+            <div class="field">
+              <label for="oidc-client-secret">Client secret</label>
+              <input type="password" id="oidc-client-secret" name="oidc_client_secret"
+                     autocomplete="new-password"
+                     {{ 'disabled' if oidc_secret_shadowed }}
+                     placeholder="{{ 'set via environment variable' if oidc_secret_shadowed else ('already stored — leave empty to keep' if oidc_secret_set else '') }}">
+              <div class="hint">
+                {% if oidc_secret_shadowed %}
+                  Held in <code>LCF_OIDC_CLIENT_SECRET</code> environment variable.
+                {% elif oidc_secret_set %}
+                  Stored in <code>.env</code> (never shown here). Type a new value only to replace it.
+                {% else %}
+                  Saved to <code>.env</code> (mode 0600), never stored in the database.
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="oidc-public-url">LCF public URL</label>
+            <input type="text" id="oidc-public-url" name="public_url"
+                   value="{{ directory.public_url or '' }}"
+                   placeholder="{{ suggested_public_url }}"
+                   data-redirect-source>
+            <div class="hint">
+              Register this Redirect URI at your provider:
+              <code id="oidc-redirect-preview">{{ (directory.public_url or suggested_public_url).rstrip('/') }}/auth/oidc/callback</code>
+              <button type="button" class="tool" data-copy-redirect style="margin-left:var(--s1)">copy</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="oidc-scopes">Scopes</label>
+              <input type="text" id="oidc-scopes" name="oidc_scopes" value="{{ directory.oidc_scopes }}">
+            </div>
+            <div class="field">
+              <label for="oidc-user-claim">Username claim</label>
+              <input type="text" id="oidc-user-claim" name="oidc_username_claim" value="{{ directory.oidc_username_claim }}">
+            </div>
+            <div class="field">
+              <label for="oidc-name-claim">Display name claim</label>
+              <input type="text" id="oidc-name-claim" name="oidc_display_name_claim" value="{{ directory.oidc_display_name_claim }}">
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="oidc-groups-claim">Groups claim</label>
+              <input type="text" id="oidc-groups-claim" name="oidc_groups_claim" value="{{ directory.oidc_groups_claim }}">
+            </div>
+            <div class="field">
+              <label for="oidc-admin-group">Administrator group <span class="hint" style="display:inline">— optional</span></label>
+              <input type="text" id="oidc-admin-group" name="oidc_admin_group"
+                     value="{{ directory.oidc_admin_group or '' }}" placeholder="/lcf-admins">
+            </div>
+            <div class="field">
+              <label for="oidc-rb-group">Rule builder group <span class="hint" style="display:inline">— optional</span></label>
+              <input type="text" id="oidc-rb-group" name="oidc_rule_builder_group"
+                     value="{{ directory.oidc_rule_builder_group or '' }}" placeholder="/lcf-rule-builders">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="oidc-ca">CA certificate (PEM) <span class="hint" style="display:inline">— optional</span></label>
+            <textarea id="oidc-ca" name="oidc_ca_pem" rows="3" class="mono"
+                      placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----">{{ directory.oidc_ca_pem or '' }}</textarea>
+            <div class="hint">Optional root CA certificate if your identity provider uses an internal TLS CA.</div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button"
+                  hx-post="/admin/auth/check"
+                  hx-include="#auth-form"
+                  hx-target="#out-auth-check"
+                  hx-swap="innerHTML"
+                  hx-indicator="#auth-check-spinner">
+            Quick test
+          </button>
+          <button class="primary" type="submit">Save settings</button>
+          <span id="auth-check-spinner" class="htmx-indicator working">Testing connection…</span>
+          <span class="why">Quick test checks your current unsaved form values right away.</span>
+        </div>
+      </form>
+
+      <div id="out-auth-check" style="margin-top:var(--s3)"></div>
+      <div id="out-auth-save" style="margin-top:var(--s3)"></div>
+    </div>
+
+    {# --- 2. Test a real user sign-in --- #}
+    <div class="card" id="auth-test">
+      <div class="block-head">
+        <span class="step-of">Step 2</span>
+        <span class="pill optional">verify before switching</span>
+      </div>
+      <h2>Test a real user sign-in</h2>
+      <p class="lead">
+        Prove that a real person can sign in and receives the expected groups and
+        roles — using your current unsaved settings, without changing your own
+        session.
+      </p>
+
+      <div class="test-pane test-pane-local">
+        <p class="hint">
+          Switch to <strong>Active Directory / LDAPS</strong> or <strong>OpenID Connect</strong>
+          above to run a live sign-in test.
+        </p>
+      </div>
+
+      <div class="test-pane test-pane-ldap">
+        <form hx-post="/admin/auth/test-ldap" hx-include="#auth-form"
+              hx-target="#out-auth-login-test" hx-swap="innerHTML" hx-disabled-elt="find button">
+          <div class="row">
+            <div class="field">
+              <label for="test-ldap-user">AD username</label>
+              <input type="text" id="test-ldap-user" name="test_username" autocomplete="off"
+                     placeholder="j.smith" required>
+            </div>
+            <div class="field">
+              <label for="test-ldap-pass">Password</label>
+              <input type="password" id="test-ldap-pass" name="test_password" autocomplete="off" required>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="submit">Test AD login</button>
+            <span class="htmx-indicator working">Binding to directory…</span>
+            <span class="why">Credentials are tested once and never stored or logged.</span>
+          </div>
+        </form>
+      </div>
+
+      <div class="test-pane test-pane-oidc">
+        <p class="hint">
+          Opens your identity provider in a popup window using the unsaved OIDC
+          settings above. Your current admin session stays untouched.
+        </p>
+        <div class="actions" style="margin-top:var(--s2)">
+          <button type="button" id="btn-test-oidc" data-oidc-test-btn>Test OIDC sign-in ↗</button>
+          <span id="oidc-test-status" class="why"></span>
+        </div>
+      </div>
+
+      <div id="out-auth-login-test" style="margin-top:var(--s3)"></div>
+    </div>
+
+    {# --- 3. Accounts --- #}
+    <div class="card" id="auth-accounts">
+      <div class="block-head">
+        <span class="step-of">Step 3</span>
+      </div>
+      <h2>Accounts</h2>
+      <p class="lead">
+        Local accounts and everyone who has signed in via LDAPS or OIDC. Directory
+        and OIDC users' roles refresh from their groups on every sign-in.
+      </p>
+      <div id="accounts-card">
+        {% include "partials/admin_accounts.html" %}
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

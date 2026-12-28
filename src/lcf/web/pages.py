@@ -75,6 +75,8 @@ AREAS = (
 
 
 def _area_of(path: str) -> str:
+    if path.startswith("/login") or path.startswith("/auth"):
+        return "auth"
     if path.startswith("/setup"):
         return "setup"
     if path.startswith("/doc-types"):
@@ -174,8 +176,9 @@ def version() -> str:
 templates.env.globals["version"] = version
 
 
-def page(request: Request, name: str, **ctx) -> HTMLResponse:
-    return templates.TemplateResponse(request, name, ctx)
+def page(request: Request, name: str, status_code: int = 200, **ctx) -> HTMLResponse:
+    ctx.setdefault("current_user", getattr(request.state, "user", None))
+    return templates.TemplateResponse(request, name, ctx, status_code=status_code)
 
 
 def redirect(request: Request, url: str) -> Response:

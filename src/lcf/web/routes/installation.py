@@ -62,7 +62,7 @@ async def setup_page(request: Request):
         live=await setup.live(),
         shadowed=setup.shadowed(),
         # The house style step's body is the same partial the upload swaps in.
-        **(await _house_context() if state.steps[1].done else _house_blank()),
+        **(await _house_context() if state.by_key("schema").done else _house_blank()),
     )
 
 
@@ -130,9 +130,9 @@ async def setup_database(request: Request):
         saved=ok,
         # Step 2 being done is exactly what `live` means — a reachable database
         # at the current revision — so asking twice would only cost two probes.
-        live=state.steps[1].done,
+        live=state.by_key("schema").done,
         oob=True,
-        schema=state.steps[1],
+        schema=state.by_key("schema"),
         fresh=state,
     )
 

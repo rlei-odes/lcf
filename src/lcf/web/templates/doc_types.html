@@ -14,6 +14,13 @@
         written, and the checks a finished document has to pass.
       </p>
 
+      {% if current_user and not current_user.can_build_rules %}
+      <p class="hint">
+        You can read published document types here. Creating, editing and
+        publishing types requires the <strong>Rule builder</strong> or
+        <strong>Administrator</strong> role.
+      </p>
+      {% else %}
       <form method="post" action="/doc-types/drafts">
         <div class="field">
           <label for="new-title">What is it called?</label>
@@ -42,6 +49,7 @@
         thing as a file, for when that is faster. Either way nothing is published
         until you say so.
       </p>
+      {% endif %}
   </div>
 
   <div>

@@ -1,23 +1,25 @@
-{# The last card. What it offers turns on the schema being live, so it is
-   re-rendered whenever a step changes that. #}
-<div class="card {{ 'hero' if state.steps[1].done }}">
+{# The last card. Unlocks once database, schema and initial administrator account
+   are all ready. #}
+{% set ready = state.by_key('schema').done and state.by_key('admin').done %}
+<div class="card {{ 'hero' if ready }}">
   <h2>Finish</h2>
-  {% if state.steps[1].done %}
+  {% if ready %}
   <p class="lead">
-    The database is up and the schema is current. Start with the two example
-    document types — a 4D report and a product specification — so the first
-    screen has something in it, or go straight in and build your own.
+    The database, schema and administrator account are ready. Connect Active
+    Directory (LDAPS) or OIDC in Authentication settings, add the two example
+    document types, or go straight into the app.
   </p>
   <div class="actions" style="margin-top:0">
     <form method="post" action="/setup/seed">
       <button class="primary" type="submit">Add the examples and open the app</button>
     </form>
+    <a href="/admin/auth"><button type="button">Configure LDAPS / OIDC</button></a>
     <a href="/"><button type="button">Just open the app</button></a>
   </div>
   {% else %}
   <p class="lead">
-    Once the database and schema are green, this is where you come back to
-    finish. Reload the page at any point to re-check every step.
+    Once the database, schema and administrator account are green, this is where
+    you come back to finish. Reload the page at any point to re-check every step.
   </p>
   <div class="actions" style="margin-top:0">
     <a href="/setup"><button type="button">Re-check everything</button></a>

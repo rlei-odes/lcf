@@ -145,6 +145,47 @@ class Settings(BaseSettings):
     # an image, where there is nobody to upload anything.
     docx_base_template: str = ""
 
+    # Authentication & directory (defaults, overlaid by in-app admin settings).
+    # `login_method`: "local" (accounts in the database), "ldap" (LDAPS against
+    # Active Directory or an LDAP directory), or "oidc" (Keycloak, Entra ID, …).
+    login_method: str = "local"
+    local_login: bool = True
+    session_hours: float = 8.0
+    # "auto" sets the Secure flag on HTTPS requests or an https:// public_url;
+    # "true" always sets it; "false" never sets it.
+    cookie_secure: str = "auto"
+    # Rate limiting for password logins: counted from recent failed auth events
+    # so a brute force or mistyped loop is stopped before AD locks the account.
+    login_max_failures: int = 5
+    login_max_failures_per_address: int = 20
+    login_window_minutes: float = 15.0
+
+    # LDAPS (Active Directory / LDAP over TLS).
+    ldap_url: str = ""
+    ldap_bind_template: str = "{username}"
+    ldap_base_dn: str = ""
+    ldap_user_attribute: str = "sAMAccountName"
+    ldap_display_name_attribute: str = "displayName"
+    ldap_search_bind_dn: str = ""
+    ldap_search_bind_password: str = ""
+    ldap_ca_file: str = ""
+    ldap_admin_group: str = ""
+    ldap_rule_builder_group: str = ""
+    ldap_timeout_s: int = 10
+
+    # OpenID Connect (Authorization Code + PKCE).
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid profile email"
+    oidc_username_claim: str = "preferred_username"
+    oidc_display_name_claim: str = "name"
+    oidc_groups_claim: str = "groups"
+    oidc_admin_group: str = ""
+    oidc_rule_builder_group: str = ""
+    oidc_ca_file: str = ""
+    public_url: str = ""
+
     @property
     def buckets(self) -> list[str]:
         return [self.s3_bucket_uploads, self.s3_bucket_templates, self.s3_bucket_exports]
@@ -162,7 +203,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def settings() -> Settings:
-    return Settings()
+    return Settings(_env_file=env_file())  # pyright: ignore[reportCallIssue]
 
 
 def reload() -> Settings:
@@ -173,10 +214,12 @@ def reload() -> Settings:
     """
     from lcf.core import db
     from lcf.llm import provider
+    from lcf.services import auth
     from lcf.storage import store
 
     settings.cache_clear()
     db.forget()
+    auth.reset_cache()
     store.cache_clear()
     provider.client.cache_clear()
     provider._probed.clear()

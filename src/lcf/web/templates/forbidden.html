@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Access restricted · Lancy Content Flow{% endblock %}
+{% block subtitle %}restricted{% endblock %}
+
+{% block content %}
+<div class="login-wrap">
+  <div class="card login-card">
+    <h2>Access restricted</h2>
+    <p class="lead">{{ reason or "Your account does not have permission to view this page." }}</p>
+    <div class="actions" style="margin-top:0">
+      <a href="/"><button class="primary" type="button">Back to documents</button></a>
+    </div>
+  </div>
+</div>
+{% endblock %}

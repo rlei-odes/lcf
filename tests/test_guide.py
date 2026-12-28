@@ -3,7 +3,6 @@
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from lcf.core.db import session
@@ -11,7 +10,6 @@ from lcf.engine.view import DocumentView
 from lcf.models.tables import Block, DocType, DocTypeVersion, Document, Proposal, Section
 from lcf.services import doc_types, documents, proposals
 from lcf.web import guide
-from lcf.web.app import app
 
 HX = {"HX-Request": "true"}
 
@@ -32,12 +30,6 @@ async def published_4d(db, spec_4d):
             ).all()
             await s.execute(delete(Document).where(Document.doc_type_version_id.in_(versions)))
             await s.execute(delete(DocType).where(DocType.id == doc_type.id))
-
-
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 def _start(client, spec) -> str:

@@ -8,6 +8,8 @@ far cheaper than finding out through an LLM.
 
 import argparse
 import asyncio
+import getpass
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -17,7 +19,7 @@ from ruamel.yaml import YAML
 from lcf.core.db import session
 from lcf.core.text import count
 from lcf.engine.state import Status, document_state, ordered_sections, section_state
-from lcf.services import assessment, doc_types, documents
+from lcf.services import assessment, auth, doc_types, documents
 from lcf.spec import loader
 from lcf.spec.linter import SpecInvalid, lint
 
@@ -241,6 +243,70 @@ def cmd_walkthrough(args) -> int:
     return asyncio.run(_walkthrough(Path(args.spec), Path(args.content)))
 
 
+def _prompt_password() -> str:
+    env_pw = os.environ.get("LCF_PASSWORD")
+    if env_pw:
+        return env_pw
+    pw = getpass.getpass("Password (at least 12 characters): ")
+    confirm = getpass.getpass("Confirm password: ")
+    if pw != confirm:
+        print("Passwords do not match.", file=sys.stderr)
+        raise SystemExit(1)
+    return pw
+
+
+async def _add_user(
+    username: str, display_name: str, password: str, *, is_admin: bool, is_rule_builder: bool
+) -> int:
+    async with session() as s:
+        user = await auth.create_local_user(
+            s,
+            username,
+            password,
+            display_name,
+            is_admin=is_admin,
+            is_rule_builder=is_rule_builder,
+        )
+        print(f"created local user {user.username} ({user.id})")
+    return 0
+
+
+def cmd_add_user(args) -> int:
+    try:
+        password = _prompt_password()
+        return asyncio.run(
+            _add_user(
+                args.username,
+                args.display_name,
+                password,
+                is_admin=args.admin,
+                is_rule_builder=args.rule_builder,
+            )
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+async def _reset_password(username: str, password: str) -> int:
+    async with session() as s:
+        ok = await auth.reset_local_password_by_username(s, username, password)
+    if not ok:
+        print(f"no local account named {username!r}", file=sys.stderr)
+        return 1
+    print(f"password reset for {username} (existing sessions revoked)")
+    return 0
+
+
+def cmd_reset_password(args) -> int:
+    try:
+        password = _prompt_password()
+        return asyncio.run(_reset_password(args.username, password))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="lcf", description="Lancy Content Flow")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -273,6 +339,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--spec", default=str(DEFAULT_SPEC))
     p.add_argument("--content", default=str(DEFAULT_CONTENT))
     p.set_defaults(func=cmd_walkthrough)
+
+    p = sub.add_parser("add-user", help="create a local user account")
+    p.add_argument("username")
+    p.add_argument("--display-name", default="")
+    p.add_argument("--admin", action="store_true", help="grant administrator rights")
+    p.add_argument("--rule-builder", action="store_true", help="grant rule-builder rights")
+    p.set_defaults(func=cmd_add_user)
+
+    p = sub.add_parser("reset-password", help="reset a local user's password")
+    p.add_argument("username")
+    p.set_defaults(func=cmd_reset_password)
 
     args = parser.parse_args(argv)
     return args.func(args)

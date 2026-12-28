@@ -1464,3 +1464,48 @@ and the person concludes the tool does not work.
 A test asserts the funnel reconciles — every passage asked about is accounted for as found or dropped
 with a reason — because a funnel whose numbers do not add up is how a silently-dropped candidate
 presents itself.
+
+## 18. Authentication and roles
+
+Authentication supports three methods — **local accounts** (`scrypt` password hashes in `app_user`),
+**Active Directory / LDAPS** (`ldap3` over verified TLS, direct `memberOf` groups), and **OpenID
+Connect (OIDC)** (Authorization Code + PKCE via `httpx2`, ID token issuer/audience/expiry/nonce
+checks + userinfo lookup, HttpOnly state cookie against login CSRF).
+
+### First login and in-app configuration
+
+On a freshly migrated installation (zero rows in `app_user`), every route outside `/setup` diverts
+to `/setup#step-admin` to create the initial local administrator account. Creating that account
+immediately signs the browser in and locks down the installation: `/setup` and `/admin` now require
+an administrator session, and every other route requires a signed-in user.
+
+From `/admin/auth`, an administrator can switch between Local, LDAPS, and OIDC, edit all provider
+settings, and run two levels of live verification against **unsaved** form values before saving:
+
+- **Quick test** (`POST /admin/auth/check`): verifies settings validity, TLS/LDAPS reachability and
+  optional lookup account/Base DN/role groups (for LDAPS), or discovery document and client
+  credentials (for OIDC).
+- **Test user sign-in**: binds and resolves a real AD user (`POST /admin/auth/test-ldap`) or opens an
+  isolated OIDC popup flow (`POST /admin/auth/test-oidc` → `/auth/oidc/callback` →
+  `/admin/auth/oidc-test`) showing the exact user identity, groups, and LCF roles without replacing
+  the admin's own session.
+
+Non-secret directory settings live in `app_setting` (`key="directory"`), overlaying environment
+defaults. Secrets (`LCF_LDAP_SEARCH_BIND_PASSWORD`, `LCF_OIDC_CLIENT_SECRET`) are written to `.env`
+(`0600`) when entered in the UI (unless shadowed by process environment variables) and never stored
+in the database or echoed back to the browser.
+
+### Roles and attribution
+
+| Role | Access |
+|---|---|
+| **Administrator** | Everything, including `/admin`, `/admin/auth`, and `/setup` |
+| **Rule builder** | Doc flow, Evidence desk, and creating/editing/publishing in Doctype factory (`/doc-types`) |
+| **Document creator** | Doc flow, Evidence desk, and read-only access to published document types |
+
+For LDAPS and OIDC users, roles refresh on every sign-in from the configured `admin_group` and
+optional `rule_builder_group` (leaving `rule_builder_group` empty lets every signed-in directory
+user author document types). Sessions are opaque `lcf_…` tokens stored only as SHA-256 hashes in
+`user_session`, failed password logins are rate-limited from the `event` log, revisions and proposal
+decisions record the signed-in user's username as `actor`/`decided_by`, and `lcf add-user` /
+`lcf reset-password` provide CLI recovery.

@@ -1,0 +1,26 @@
+{# Unmistakable pass/fail verdict banner + step-by-step checklist. #}
+<div class="auth-result">
+  <div class="auth-banner {{ 'ok' if all_ok else 'fail' }}">
+    <span class="mark">{{ '✓' if all_ok else '✗' }}</span>
+    <div>
+      <strong>{{ 'Everything looks good' if all_ok else 'Action needed' }}</strong>
+      {% if title %}<span class="hint" style="display:inline"> · {{ title }}</span>{% endif %}
+      <div>{{ headline }}</div>
+    </div>
+  </div>
+
+  <ul class="plain auth-steps">
+    {% for s in steps %}
+    <li class="auth-step {{ 'ok' if s.ok is true else ('fail' if s.ok is false else 'skip') }}">
+      <span class="mark">
+        {%- if s.ok is true %}✓{% elif s.ok is false %}✗{% else %}·{% endif -%}
+      </span>
+      <div class="auth-step-body">
+        <span class="auth-step-name">{{ s.step }}</span>
+        {% if s.optional %}<span class="chip">optional</span>{% endif %}
+        <div class="auth-step-detail">{{ s.detail }}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</div>

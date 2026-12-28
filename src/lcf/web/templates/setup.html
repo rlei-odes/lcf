@@ -57,11 +57,17 @@
     </div>
 
     {# --- 1. database --- #}
+    {% set s_db = state.by_key('database') %}
+    {% set s_schema = state.by_key('schema') %}
+    {% set s_admin = state.by_key('admin') %}
+    {% set s_storage = state.by_key('storage') %}
+    {% set s_llm = state.by_key('assistant') %}
+    {% set s_house = state.by_key('house') %}
     <div class="card" id="step-database">
       <div class="block-head">
         <span class="step-of">Step 1</span>
-        <span class="pill {{ 'complete' if state.steps[0].done else 'needs_input' }}">
-          {{ 'connected' if state.steps[0].done else 'required' }}</span>
+        <span class="pill {{ 'complete' if s_db.done else 'needs_input' }}">
+          {{ 'connected' if s_db.done else 'required' }}</span>
       </div>
       <h2>Database</h2>
       <p class="lead">
@@ -151,8 +157,8 @@
       </form>
 
       <div id="out-database">
-        {% if state.steps[0].detail %}
-        {% with step = state.steps[0], saved = false %}
+        {% if s_db.detail %}
+        {% with step = s_db, saved = false %}
           {% include "partials/setup_step.html" %}
         {% endwith %}
         {% endif %}
@@ -163,7 +169,7 @@
          carry the values that were last tested rather than the page's. Turso
          needs none of this, so the block is empty for it. #}
       <div id="db-commands">
-        {% with commands_open = not state.steps[0].done %}
+        {% with commands_open = not s_db.done %}
           {% include "partials/setup_commands.html" %}
         {% endwith %}
       </div>
@@ -173,18 +179,27 @@
     {# --- 2. schema --- #}
     <div class="card" id="step-schema">
       <div id="schema-card">
-        {% with schema_step = state.steps[1], db_connected = state.steps[0].done %}
+        {% with schema_step = s_schema, db_connected = s_db.done %}
           {% include "partials/setup_schema.html" %}
         {% endwith %}
       </div>
     </div>
 
-    {# --- 3. storage --- #}
+    {# --- 3. administrator account --- #}
+    <div class="card" id="step-admin">
+      <div id="admin-card">
+        {% with admin_step = s_admin, schema_ready = s_schema.done, oob = false, error = none, created = none %}
+          {% include "partials/setup_admin.html" %}
+        {% endwith %}
+      </div>
+    </div>
+
+    {# --- 4. storage --- #}
     <div class="card" id="step-storage">
       <div class="block-head">
-        <span class="step-of">Step 3</span>
-        <span class="pill {{ 'complete' if state.steps[2].done else 'needs_input' }}">
-          {{ 'ready' if state.steps[2].done else 'check it' }}</span>
+        <span class="step-of">Step 4</span>
+        <span class="pill {{ 'complete' if s_storage.done else 'needs_input' }}">
+          {{ 'ready' if s_storage.done else 'check it' }}</span>
       </div>
       <h2>Storage</h2>
       <p class="lead">
@@ -215,24 +230,24 @@
         </div>
       </form>
       <div id="out-storage">
-        {% with step = state.steps[2], saved = false %}
+        {% with step = s_storage, saved = false %}
           {% include "partials/setup_step.html" %}
         {% endwith %}
       </div>
     </div>
 
-    {# --- 4. assistant --- #}
+    {# --- 5. assistant --- #}
     <div class="card" id="step-assistant">
       <div class="block-head">
-        <span class="step-of">Step 4</span>
-        <span class="pill {{ 'complete' if state.steps[3].done else 'recommended' }}">
-          {{ 'reachable' if state.steps[3].done else 'recommended' }}</span>
+        <span class="step-of">Step 5</span>
+        <span class="pill {{ 'complete' if s_llm.done else 'recommended' }}">
+          {{ 'reachable' if s_llm.done else 'recommended' }}</span>
       </div>
       <h2>Assistant</h2>
       <p class="lead">
         Any endpoint that speaks the OpenAI chat-completions API.
       </p>
-      {% if not state.steps[3].done %}
+      {% if not s_llm.done %}
       <div class="notice">
         <strong>Without this you have a forms application.</strong>
         <div class="hint">
@@ -274,7 +289,7 @@
         </div>
       </form>
       <div id="out-assistant">
-        {% with step = state.steps[3], saved = false %}
+        {% with step = s_llm, saved = false %}
           {% include "partials/setup_step.html" %}
         {% endwith %}
       </div>
@@ -310,12 +325,12 @@
       <div id="out-intake"></div>
     </div>
 
-    {# --- 5. house style --- #}
+    {# --- 6. house style --- #}
     <div class="card" id="step-house">
       <div class="block-head">
-        <span class="step-of">Step 5</span>
-        <span class="pill {{ 'complete' if state.steps[4].done else 'optional' }}">
-          {{ 'set' if state.steps[4].done else 'optional' }}</span>
+        <span class="step-of">Step 6</span>
+        <span class="pill {{ 'complete' if s_house.done else 'optional' }}">
+          {{ 'set' if s_house.done else 'optional' }}</span>
       </div>
       <h2>House style</h2>
       <p class="lead">

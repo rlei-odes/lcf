@@ -11,7 +11,6 @@ import uuid
 from uuid import UUID
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from lcf.core.db import session
@@ -19,7 +18,6 @@ from lcf.llm.calls import Assignment, Mapping, Prefilled
 from lcf.models.tables import DocType, DocTypeVersion, Document, Job
 from lcf.services import doc_types
 from lcf.services import intake as intake_service
-from lcf.web.app import app
 
 
 @pytest.fixture
@@ -38,12 +36,6 @@ async def published_4d(db, spec_4d):
             ).all()
             await s.execute(delete(Document).where(Document.doc_type_version_id.in_(versions)))
             await s.execute(delete(DocType).where(DocType.id == doc_type.id))
-
-
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 def _new_document(client, spec, title="Web test") -> str:

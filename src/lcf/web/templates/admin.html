@@ -35,9 +35,12 @@
       <span class="step-count">{{ activity.total }}</span>
       {% endif %}</a>
 
-    <div class="actions" style="margin-top:var(--s4)">
-      <a href="/admin" style="font-size:13px">check again →</a>
-      <a href="/setup" style="font-size:13px">setup →</a>
+    <div class="actions" style="margin-top:var(--s4);flex-direction:column;align-items:flex-start;gap:var(--s2)">
+      <a href="/admin/auth" style="font-size:13px;font-weight:600">Authentication &amp; accounts →</a>
+      <div style="display:flex;gap:var(--s3)">
+        <a href="/admin" style="font-size:13px">check again →</a>
+        <a href="/setup" style="font-size:13px">setup →</a>
+      </div>
     </div>
   </nav>
 

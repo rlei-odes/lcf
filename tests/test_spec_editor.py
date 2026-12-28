@@ -8,14 +8,12 @@ never be altered under documents that pinned it.
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from lcf.core.db import session
 from lcf.models.tables import DocType, DocTypeVersion, Document
 from lcf.services import doc_types, documents, setup
 from lcf.spec import loader
-from lcf.web.app import app
 
 
 @pytest.fixture
@@ -34,12 +32,6 @@ async def published(db, spec_4d):
             ).all()
             await s.execute(delete(Document).where(Document.doc_type_version_id.in_(versions)))
             await s.execute(delete(DocType).where(DocType.id == doc_type.id))
-
-
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 # --- review: the one function Check and Publish share -------------------------

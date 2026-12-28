@@ -16,7 +16,6 @@ That last one is the test that keeps the two editors from becoming two products.
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 
 from lcf.core.db import session
@@ -24,13 +23,6 @@ from lcf.models.tables import DocType, DocTypeDraft, DocTypeVersion, Document
 from lcf.services import doc_types, drafts
 from lcf.spec import loader
 from lcf.web import builder
-from lcf.web.app import app
-
-
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 @pytest.fixture

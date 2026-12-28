@@ -1,18 +1,19 @@
 {# Everything on the page that a finished step can change but that does not sit
-   inside the step's own card: the ticks and the meter, and the last card, whose
-   offer turns on the schema being live.
-
-   Included by every template that can be a step's response, and inert unless
-   that route passed `fresh` — a step answers with its own result swapped into
-   place, and these follow out of band so the page does not need a reload.
-   Included inside the page itself it would emit one copy per step, all sharing
-   an id, so the guard is what keeps it to the response. #}
+   inside the step's own card: the ticks and the meter, the admin card once the
+   schema becomes ready, and the last card. #}
 {% if fresh %}
 <div id="setup-rail" hx-swap-oob="innerHTML">
   {% with state = fresh %}
     {% include "partials/setup_rail.html" %}
   {% endwith %}
 </div>
+{% if not oob_skip_admin %}
+<div id="admin-card" hx-swap-oob="innerHTML">
+  {% with admin_step = fresh.by_key('admin'), schema_ready = fresh.by_key('schema').done, oob = false, fresh = none, error = none, created = none %}
+    {% include "partials/setup_admin.html" %}
+  {% endwith %}
+</div>
+{% endif %}
 <div id="setup-finish" hx-swap-oob="innerHTML">
   {% with state = fresh %}
     {% include "partials/setup_finish.html" %}

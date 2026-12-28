@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}OIDC Test Result · Lancy Content Flow{% endblock %}
+{% block subtitle %}oidc test{% endblock %}
+
+{% block content %}
+<div class="login-wrap" style="max-width:640px">
+  <div class="card">
+    <h2>OIDC test sign-in result</h2>
+    {% if steps %}
+      {% include "partials/auth_steps.html" %}
+    {% else %}
+      <div class="auth-banner fail">
+        <span class="mark">✗</span>
+        <div>
+          <strong>Test did not complete</strong>
+          <div>{{ headline }}</div>
+        </div>
+      </div>
+    {% endif %}
+    <div class="actions">
+      <button type="button" class="primary" onclick="window.close()">Close window</button>
+      <a href="/admin/auth"><button type="button">Back to Authentication</button></a>
+    </div>
+  </div>
+</div>
+{% if state %}
+<script>
+  if (window.opener) {
+    window.opener.postMessage({ lcfOidcTest: {{ state|tojson }} }, window.location.origin);
+  }
+</script>
+{% endif %}
+{% endblock %}

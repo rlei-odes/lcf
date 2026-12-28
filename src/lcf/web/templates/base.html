@@ -30,24 +30,41 @@
   <script src="{{ asset('quotes.js') }}" defer></script>
   <script src="{{ asset('criteria.js') }}" defer></script>
   <script src="{{ asset('stepsave.js') }}" defer></script>
+  <script src="{{ asset('auth.js') }}" defer></script>
 </head>
 <body>
-  {# Three areas, because the product is three jobs: writing documents, writing
-     the rules documents obey, and looking after the installation. Which one you
-     are in comes from the path, so a new route never needs labelling. #}
+  {# Four areas, because the product is four jobs. Which one you are in comes
+     from the path, so a new route never needs labelling. #}
   {% set here = area_of(request.url.path) %}
   <header class="top">
     <a class="brand" href="/"><span class="glyph">L</span> Lancy Content Flow</a>
-    {# During setup every area would redirect straight back here, so offering
-       them would be three links that do nothing. #}
-    {% if here != 'setup' %}
+    {# During setup or on the sign-in screen, areas are hidden so links do not
+       bounce straight back. Non-admins never see the Admin link. #}
+    {% if here not in ('setup', 'auth') and current_user %}
     <nav class="areas">
       {% for key, label, href in AREAS %}
+        {% if key != 'admin' or current_user.is_admin %}
       <a href="{{ href }}" class="{{ 'here' if key == here }}">{{ label }}</a>
+        {% endif %}
       {% endfor %}
     </nav>
     {% endif %}
     <span class="sub" id="crumbs">{%- block subtitle %}{% endblock -%}</span>
+    {% if current_user %}
+    <div class="user-bar">
+      <span class="user-name" title="{{ current_user.username }} ({{ current_user.source }})">
+        {{ current_user.label }}
+      </span>
+      {% if current_user.is_admin %}
+      <span class="chip good">admin</span>
+      {% elif current_user.is_rule_builder %}
+      <span class="chip">rule builder</span>
+      {% endif %}
+      <form method="post" action="/logout" style="display:inline;margin:0">
+        <button type="submit" class="tool">Sign out</button>
+      </form>
+    </div>
+    {% endif %}
     {# Far right, so it is the last thing read rather than something competing
        with where you are. Worth having on screen: the first question about any
        behaviour is which build is showing it. #}

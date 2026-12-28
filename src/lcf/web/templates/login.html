@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Lancy Content Flow{% endblock %}
+{% block subtitle %}sign in{% endblock %}
+
+{% block content %}
+<div class="login-wrap">
+  <div class="card login-card">
+    <h2>Sign in</h2>
+    {% if directory.method == 'oidc' %}
+      <p class="lead">Sign in with your organisation's identity provider.</p>
+    {% elif directory.method == 'ldap' %}
+      <p class="lead">Sign in with your directory account.</p>
+    {% else %}
+      <p class="lead">Sign in with your local account.</p>
+    {% endif %}
+
+    {% if error %}
+    <div class="notice blocker" style="margin-bottom:var(--s4)">
+      <p style="margin:0">{{ error }}</p>
+    </div>
+    {% endif %}
+
+    {% if directory.method == 'oidc' %}
+    <div class="actions" style="margin-top:0">
+      <a href="/auth/oidc/login?next={{ next_url|urlencode }}" style="width:100%">
+        <button class="primary" type="button" style="width:100%">Sign in with SSO (OIDC)</button>
+      </a>
+    </div>
+    {% endif %}
+
+    {% set show_password_form = (directory.method != 'oidc') or directory.local_login %}
+    {% if show_password_form %}
+      {% if directory.method == 'oidc' %}
+      <div class="login-divider"><span>or local account</span></div>
+      {% endif %}
+      <form method="post" action="/login">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <div class="field">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" name="username" value="{{ username }}"
+                 autocomplete="username" required
+                 {% if directory.method != 'oidc' %}autofocus{% endif %}>
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" name="password"
+                 autocomplete="current-password" required>
+        </div>
+        <div class="actions">
+          <button class="{{ 'primary' if directory.method != 'oidc' else '' }}"
+                  type="submit" style="width:100%">
+            Sign in
+          </button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

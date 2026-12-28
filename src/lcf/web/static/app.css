@@ -721,6 +721,7 @@ ul.log .chip.k-assistant { background: var(--accent-soft); color: var(--accent-i
 ul.log .chip.k-job { background: var(--sunken); color: var(--muted); }
 ul.log .chip.k-document { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 ul.log .chip.k-type { background: var(--warning-soft); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+ul.log .chip.k-auth { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-line); }
 @media (max-width: 720px) { ul.log .chip.kind { width: auto; } }
 ul.log .log-body { flex: 1; min-width: 0; }
 ul.log .log-summary { font-size: 13.5px; }
@@ -737,4 +738,92 @@ table.config td { padding: 5px var(--s3) 5px 0; border-top: 1px solid var(--line
 table.config tr:first-child td { border-top: 0; }
 table.config .k { color: var(--muted); font-size: 13px; width: 200px; white-space: nowrap; }
 table.config .v { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+
+/* ---------------------------------------------------------------------------
+   Authentication: top bar user badge, login card, method panes, test results,
+   and accounts table.
+   --------------------------------------------------------------------------- */
+
+.user-bar {
+  display: flex; align-items: center; gap: var(--s2); flex: none;
+  font-size: 13px; color: var(--ink-2);
+}
+.user-bar .user-name { font-weight: 550; white-space: nowrap; }
+
+.login-wrap { max-width: 440px; margin: var(--s7) auto; }
+.login-card h2 { margin-top: 0; }
+.login-divider {
+  display: flex; align-items: center; gap: var(--s3);
+  margin: var(--s4) 0; color: var(--faint); font-size: 12px;
+}
+.login-divider::before, .login-divider::after {
+  content: ""; flex: 1; height: 1px; background: var(--line);
+}
+
+/* Method panes on /admin/auth: show only the active method's fields. */
+.auth-method-pick .pane { display: none; }
+.auth-method-pick:has(#am-ldap:checked) .pane-ldap,
+.auth-method-pick:has(#am-ldap:checked) .pane-external,
+.auth-method-pick:has(#am-oidc:checked) .pane-oidc,
+.auth-method-pick:has(#am-oidc:checked) .pane-external { display: block; }
+
+.auth-workspace .test-pane { display: none; }
+.auth-workspace[data-method="local"] .test-pane-local,
+.auth-workspace[data-method="ldap"] .test-pane-ldap,
+.auth-workspace[data-method="oidc"] .test-pane-oidc { display: block; }
+
+textarea.mono { font-family: var(--mono); font-size: 12px; }
+
+/* Unmistakable pass / fail verdict banners & stepped check lists. */
+.auth-banner {
+  display: flex; gap: var(--s3); align-items: flex-start;
+  padding: var(--s3) var(--s4); border-radius: var(--radius-sm);
+  border: 1px solid var(--line); font-size: 13.5px;
+}
+.auth-banner .mark {
+  font-family: var(--mono); font-weight: 700; font-size: 16px; line-height: 1.3; flex: none;
+}
+.auth-banner.ok {
+  background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+  color: var(--ink);
+}
+.auth-banner.ok .mark, .auth-banner.ok strong { color: var(--ok); }
+.auth-banner.fail {
+  background: var(--blocker-soft); border-color: color-mix(in srgb, var(--blocker) 35%, transparent);
+  color: var(--ink);
+}
+.auth-banner.fail .mark, .auth-banner.fail strong { color: var(--blocker); }
+
+ul.auth-steps { margin: var(--s3) 0 0; }
+li.auth-step {
+  display: flex; gap: var(--s3); align-items: flex-start;
+  padding: var(--s2) 0; border-top: 1px solid var(--line-2);
+}
+li.auth-step:first-child { border-top: 0; }
+li.auth-step .mark { font-family: var(--mono); font-weight: 700; font-size: 14px; flex: none; width: 16px; text-align: center; }
+li.auth-step.ok .mark { color: var(--ok); }
+li.auth-step.fail .mark { color: var(--blocker); }
+li.auth-step.skip .mark { color: var(--faint); }
+.auth-step-body { min-width: 0; flex: 1; }
+.auth-step-name { font-weight: 600; font-size: 13.5px; margin-right: var(--s1); }
+.auth-step-detail { font-size: 13px; color: var(--muted); word-break: break-word; }
+li.auth-step.fail .auth-step-detail { color: var(--blocker); }
+
+table.accounts { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.accounts th {
+  text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); padding: var(--s2) var(--s2) var(--s2) 0; border-bottom: 1px solid var(--line);
+}
+table.accounts td {
+  padding: var(--s2) var(--s2) var(--s2) 0; border-top: 1px solid var(--line-2); vertical-align: top;
+}
+table.accounts tr.muted-row td { opacity: .6; }
+.account-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+details.inline-details { display: inline-block; margin-top: 2px; }
+details.inline-details summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+details.inline-details form {
+  display: flex; flex-direction: column; gap: var(--s2);
+  margin-top: var(--s2); padding: var(--s2); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
 

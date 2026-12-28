@@ -147,25 +147,12 @@ From [ARCHITECTURE §15.5](ARCHITECTURE.md#155-what-it-cost-and-what-it-bought):
 - **A diff against the version a draft is based on.** People stop thinking in versions once there is
   autosave. A text diff against `based_on` is the honest first version.
 
-## 9. Accounts and roles
+## 9. ~~Accounts and roles~~
 
-There is no authentication. Anyone who can reach the application can use all of it, including
-`/setup`, which writes the database URL, the S3 credentials, the LLM endpoint and the house style
-into the configuration file.
-
-What bounds that today is the `WRITABLE` allowlist in `services/setup.py` — a key not on it cannot be
-set over HTTP whatever the form contains — and the refusal to repoint a database that is already
-live. Both are limits on *what* can be written, not on *who* may write it.
-
-The deployment this is built for is a private network, which is the assumption the whole design rests
-on ([DESIGN §11](DESIGN.md#11-relationship-to-lancy)): local models, no egress, no cloud. A role
-concept is the thing that would let it be exposed more widely, and the smallest useful version is one
-role — administrator — gating `/setup` and `/admin`, since every other page is already the work
-itself rather than the configuration of it.
-
-Worth noting what it would *not* fix: the LLM endpoint is settable from that page, so an attacker who
-reaches it can point drafting at a server they control and have the author's material sent there.
-That makes the endpoint setting the most sensitive thing on the page, ahead of the database URL.
+Built — see [ARCHITECTURE §18](ARCHITECTURE.md#18-authentication-and-roles). First-run setup
+creates an initial local administrator account, gating `/setup` and `/admin`, and the admin UI at
+`/admin/auth` configures and tests LDAPS (Active Directory), OpenID Connect (OIDC), local fallback
+accounts, and the optional Rule builder role boundary for Doctype factory.
 
 ## 10. Known issues
 

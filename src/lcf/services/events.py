@@ -48,6 +48,7 @@ CATEGORIES = (
     ("job", "Background work"),
     ("document", "Documents"),
     ("type", "Document types"),
+    ("auth", "Authentication"),
 )
 
 # One or two words naming what a row *is*. Without it every row reads as a bare
@@ -62,6 +63,9 @@ LABELS = {
     "document.created": "document",
     "export.made": "export",
     "doctype.published": "type",
+    "auth.login": "sign-in",
+    "auth.logout": "sign-out",
+    "auth.admin": "auth",
 }
 
 

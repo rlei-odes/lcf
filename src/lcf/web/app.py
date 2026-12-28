@@ -11,17 +11,19 @@ the unconfigured redirect, and the handlers for failures any route can raise.
 """
 
 from contextlib import asynccontextmanager
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from sqlalchemy import select
 
 from lcf.core import db
 from lcf.core.config import settings
-from lcf.services import doc_types, documents, drafts, events, evidence, jobs, setup
-from lcf.web.pages import HERE, templates
+from lcf.services import auth, doc_types, documents, drafts, events, evidence, jobs, setup
+from lcf.web.auth import is_rule_builder_route, token_of
+from lcf.web.pages import HERE, page, templates
 from lcf.web.routes import ROUTERS
 
 # Every model call is recorded from here on. Installed once, at the one place
@@ -76,22 +78,88 @@ async def readyz() -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
-@app.middleware("http")
-async def unconfigured(request: Request, call_next):
-    """An installation with no database has one thing to offer: setup.
+_ALWAYS_PUBLIC = ("/static", "/favicon.ico", "/healthz", "/readyz")
+_AUTH_PUBLIC = ("/login", "/logout", "/auth/oidc/login", "/auth/oidc/callback")
 
-    Every other route would answer with the same connection error dressed up as
-    a 500, so they redirect instead. This is a middleware rather than a check in
-    each route because the failure is not a property of any route — it is a
-    property of the installation, and a route added later must inherit it.
+
+def _redirect_to(request: Request, url: str) -> Response:
+    if request.headers.get("hx-request") == "true":
+        return Response(status_code=204, headers={"HX-Redirect": url})
+    return RedirectResponse(url, status_code=303)
+
+
+@app.middleware("http")
+async def access_gate(request: Request, call_next):
+    """Setup redirect, bootstrap admin check, session resolution, and role gating.
+
+    Lives in one middleware so every route added later inherits the exact same
+    boundary:
+    1. Unconfigured DB -> `/setup`.
+    2. Configured DB with no users yet -> `/setup#step-admin` (first admin bootstrap).
+    3. Bootstrapped -> sign-in required; `/admin` and `/setup` require admin;
+       Doctype factory authoring routes require rule-builder or admin rights.
     """
     path = request.url.path
-    if (
-        path.startswith(("/setup", "/static", "/favicon.ico", "/healthz", "/readyz"))
-        or not setup.needed()
-    ):
+    request.state.user = None
+
+    if path.startswith(_ALWAYS_PUBLIC):
         return await call_next(request)
-    return RedirectResponse("/setup", status_code=307)
+
+    if setup.needed():
+        if path.startswith("/setup"):
+            return await call_next(request)
+        return RedirectResponse("/setup", status_code=307)
+
+    # Resolve session user and bootstrap state. Before migrations run, `app_user`
+    # does not exist yet — treat that as unbootstrapped so `/setup` stays open.
+    bootstrapped = False
+    try:
+        async with db.session() as s:
+            bootstrapped = await auth.has_users(s)
+            if bootstrapped:
+                token = token_of(request)
+                if token:
+                    request.state.user = await auth.session_user(s, token)
+    except Exception as exc:  # noqa: BLE001 — unmigrated or down DB during setup
+        if path.startswith("/setup"):
+            return await call_next(request)
+        logger.debug("auth lookup skipped before schema ready: {}", exc)
+        return RedirectResponse("/setup", status_code=307)
+
+    if not bootstrapped:
+        if path.startswith("/setup"):
+            return await call_next(request)
+        return _redirect_to(request, "/setup#step-admin")
+
+    if path in _AUTH_PUBLIC:
+        return await call_next(request)
+
+    user = request.state.user
+    if user is None:
+        target = path + (f"?{request.url.query}" if request.url.query else "")
+        login_url = "/login" if target == "/" else f"/login?{urlencode({'next': target})}"
+        return _redirect_to(request, login_url)
+
+    if path.startswith(("/admin", "/setup")) and not user.is_admin:
+        return page(
+            request,
+            "forbidden.html",
+            status_code=403,
+            reason="This page is restricted to administrators.",
+        )
+
+    if is_rule_builder_route(request.method, path) and not user.can_build_rules:
+        return page(
+            request,
+            "forbidden.html",
+            status_code=403,
+            reason=(
+                "Editing and publishing document types requires the Rule builder "
+                "or Administrator role."
+            ),
+        )
+
+    return await call_next(request)
 
 
 @app.middleware("http")

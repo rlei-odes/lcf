@@ -152,6 +152,41 @@ async def _drain_jobs() -> None:
 
 
 @pytest.fixture
+async def client(db):
+    """An authenticated administrator TestClient against the configured DB.
+
+    Creates a temporary local admin user and session for the duration of the
+    test and deletes it on teardown so existing web tests exercise the full
+    auth middleware without leaving rows behind.
+    """
+    import uuid
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete
+
+    from lcf.models.tables import AppUser
+    from lcf.services import auth
+    from lcf.web.app import app
+    from lcf.web.auth import SESSION_COOKIE
+
+    username = f"test-admin-{uuid.uuid4().hex[:8]}"
+    async with session() as s:
+        row = await auth.create_local_user(
+            s, username, "correct horse battery", "Test Admin", is_admin=True
+        )
+        token = await auth._create_session(s, row)
+        user_id = row.id
+    try:
+        with TestClient(app) as c:
+            c.cookies.set(SESSION_COOKIE, token)
+            yield c
+    finally:
+        async with session() as s:
+            await s.execute(delete(AppUser).where(AppUser.id == user_id))
+        auth.reset_cache()
+
+
+@pytest.fixture
 def stub_handler():
     """Register a job handler for one test, then restore what was there."""
     from lcf.services import jobs

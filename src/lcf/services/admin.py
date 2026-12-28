@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lcf.core.config import settings
 from lcf.core.text import count
 from lcf.models.tables import (
+    AppUser,
     DocType,
     DocTypeDraft,
     DocTypeVersion,
@@ -29,6 +30,7 @@ from lcf.models.tables import (
     Job,
     Revision,
 )
+from lcf.services import directory
 
 
 @dataclass
@@ -226,14 +228,51 @@ async def probe_llm() -> Probe:
     )
 
 
+async def probe_auth(session: AsyncSession) -> Probe:
+    """Authentication state: active sign-in method and whether settings are valid."""
+    d = await directory.load(session)
+    user_count = await session.scalar(select(func.count()).select_from(AppUser)) or 0
+    labels = {
+        "local": "Local accounts",
+        "ldap": "LDAPS (Active Directory)",
+        "oidc": "OpenID Connect (OIDC)",
+    }
+    target = (
+        d.url or "not set"
+        if d.method == "ldap"
+        else (d.oidc_issuer or "not set")
+        if d.method == "oidc"
+        else "database"
+    )
+    problems = d.problems()
+    if problems:
+        return Probe(
+            "Authentication",
+            f"{labels.get(d.method, d.method)} · {target}",
+            False,
+            directory.describe(problems),
+            remedy="Open /admin/auth to finish configuring authentication and run Quick test.",
+        )
+    fallback = " · local fallback on" if d.method != "local" and d.local_login else ""
+    return Probe(
+        "Authentication",
+        f"{labels.get(d.method, d.method)} · {target}",
+        True,
+        f"{count(user_count, 'account')}{fallback}",
+    )
+
+
 async def probes(session: AsyncSession) -> list[Probe]:
-    """All three, concurrently — two of them are network round trips."""
+    """Database, auth, storage, and LLM probes."""
     db = await probe_database(session)
+    auth_probe = await probe_auth(session)
     storage, llm = await asyncio.gather(probe_storage(), probe_llm())
-    return [db, storage, llm]
+    return [db, auth_probe, storage, llm]
 
 
-def configuration(house: str = "none") -> list[tuple[str, str, str]]:
+def configuration(
+    house: str = "none", dir_cfg: directory.Directory | None = None
+) -> list[tuple[str, str, str]]:
     """The settings worth seeing, as (group, name, value). Secrets never appear:
     a value that would compromise the installation is reported as set or unset,
     which is the only thing anyone needs from this page anyway.
@@ -242,11 +281,43 @@ def configuration(house: str = "none") -> list[tuple[str, str, str]]:
     only a path, and this function is the read-only mirror of what setup sets.
     """
     s = settings()
+    d = dir_cfg or directory.from_environment()
+    auth_rows: list[tuple[str, str, str]] = [
+        ("Authentication", "method", d.method),
+        ("Authentication", "local fallback", "on" if d.local_login else "off"),
+        ("Authentication", "session lifetime", f"{s.session_hours:g}h"),
+    ]
+    if d.method == "ldap":
+        auth_rows.extend(
+            [
+                ("Authentication", "LDAPS URL", d.url or "unset"),
+                ("Authentication", "base DN", d.base_dn or "unset"),
+                (
+                    "Authentication",
+                    "lookup password",
+                    "set" if s.ldap_search_bind_password else "unset",
+                ),
+            ]
+        )
+    elif d.method == "oidc":
+        auth_rows.extend(
+            [
+                ("Authentication", "OIDC issuer", d.oidc_issuer or "unset"),
+                ("Authentication", "OIDC client ID", d.oidc_client_id or "unset"),
+                (
+                    "Authentication",
+                    "OIDC client secret",
+                    "set" if s.oidc_client_secret else "unset",
+                ),
+                ("Authentication", "public URL", d.public_url or "unset"),
+            ]
+        )
     return [
         ("Application", "host", f"{s.host}:{s.port}"),
         ("Application", "log level", s.log_level),
         ("Application", "debug", "on" if s.debug else "off"),
         ("Application", "worker", "in-process" if s.worker_in_process else "separate"),
+        *auth_rows,
         ("Database", "url", _redact(s.db_url)),
         ("Assistant", "endpoint", s.llm_base_url or "unset"),
         ("Assistant", "model", s.llm_model or "unset"),
@@ -289,10 +360,11 @@ async def _house_summary(session: AsyncSession) -> str:
 
 
 async def health(session: AsyncSession) -> Health:
+    dir_cfg = await directory.load(session)
     return Health(
         probes=await probes(session),
         counts=await counts(session),
         jobs=await recent_jobs(session),
-        config=configuration(await _house_summary(session)),
+        config=configuration(await _house_summary(session), dir_cfg),
         checked_at=datetime.now().astimezone(),
     )

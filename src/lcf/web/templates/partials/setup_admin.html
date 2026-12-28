@@ -1,0 +1,77 @@
+{# Step 3: first-login administrator account. Unlocks as soon as the schema is
+   current, and locks itself once the first account exists. #}
+<div class="block-head">
+  <span class="step-of">Step 3</span>
+  <span class="pill {{ 'complete' if admin_step.done else 'needs_input' }}">
+    {{ 'ready' if admin_step.done else 'required' }}</span>
+</div>
+<h2>Administrator account</h2>
+{% if error %}
+<div class="notice blocker" style="margin-bottom:var(--s3)">
+  <p style="margin:0">{{ error }}</p>
+</div>
+{% endif %}
+{% if admin_step.done %}
+<p class="lead">
+  An administrator account is set up. Setup and Admin are now protected by
+  sign-in. You can connect Active Directory (LDAPS) or OIDC and manage accounts
+  at any time in Authentication settings.
+</p>
+<div class="probe">
+  <span class="mark s-complete">✓</span>
+  <div class="probe-body">
+    <div class="probe-name">Ready{% if created %} <span class="pill complete">signed in as {{ created.username }}</span>{% endif %}</div>
+    <div class="probe-detail">{{ admin_step.detail }}</div>
+  </div>
+</div>
+<div class="actions">
+  <a href="/admin/auth"><button class="primary" type="button">Configure LDAPS / OIDC &amp; accounts →</button></a>
+</div>
+{% else %}
+<p class="lead">
+  Create the initial local administrator account. You will be signed in
+  automatically and can then configure Active Directory (LDAPS) or OIDC
+  directly inside the app.
+</p>
+<form hx-post="/setup/admin" hx-target="#admin-card" hx-swap="innerHTML"
+      hx-disabled-elt="find button">
+  <fieldset style="border:0;padding:0;margin:0" {{ 'disabled' if not schema_ready }}>
+    <div class="row">
+      <div class="field">
+        <label for="admin-username">Username</label>
+        <input type="text" id="admin-username" name="username" value="admin"
+               autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="admin-display">Display name</label>
+        <input type="text" id="admin-display" name="display_name" placeholder="Administrator">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="admin-password">Password <span class="hint" style="display:inline">— at least 12 characters</span></label>
+        <input type="password" id="admin-password" name="password" minlength="12"
+               autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label for="admin-confirm">Confirm password</label>
+        <input type="password" id="admin-confirm" name="password_confirm" minlength="12"
+               autocomplete="new-password" required>
+      </div>
+    </div>
+  </fieldset>
+  <div class="actions">
+    <button class="primary" type="submit" {{ 'disabled' if not schema_ready }}>
+      Create administrator account
+    </button>
+    <span class="htmx-indicator working">Creating…</span>
+    {% if not schema_ready %}
+    <span class="why">Run the migrations first.</span>
+    {% endif %}
+  </div>
+</form>
+{% endif %}
+
+{% if oob %}
+  {% include "partials/setup_oob.html" %}
+{% endif %}

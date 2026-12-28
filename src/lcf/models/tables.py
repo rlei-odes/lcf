@@ -902,3 +902,91 @@ class HouseStyle(Base):
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=wall_clock(), nullable=False
     )
+
+
+class AppSetting(Base):
+    """Installation-wide settings saved from the admin UI (e.g. auth/directory).
+
+    Non-secret structured settings live here and overlay environment defaults so
+    an administrator can configure LDAPS or OIDC in the browser after first
+    login without editing files by hand. Secrets stay in `.env` (chmod 0600) or
+    process environment variables and are never stored in this table.
+    """
+
+    __tablename__ = "app_setting"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict] = mapped_column(Json, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class AppUser(Base):
+    """A person who can sign in: local, LDAPS (Active Directory), or OIDC.
+
+    Directory and OIDC rows are created on first login and refreshed on every
+    subsequent login from the directory's groups, so a role change in AD or the
+    identity provider takes effect on the next sign-in. Local accounts carry an
+    scrypt password hash and exist for the first-login bootstrap admin and for
+    deployments that do not connect an external directory.
+    """
+
+    __tablename__ = "app_user"
+    __table_args__ = (UniqueConstraint("source", "username"),)
+
+    id: Mapped[UUID] = _pk()
+    # local | ldap | oidc
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    username: Mapped[str] = mapped_column(String(120), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_rule_builder: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Lowercased group DNs / names from the last login (or set on a local user).
+    groups: Mapped[list] = mapped_column(Json, nullable=False, default=list)
+    disabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = _created()
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    sessions: Mapped[list["UserSession"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class UserSession(Base):
+    """An active login session. Only the SHA-256 of the cookie token is stored."""
+
+    __tablename__ = "user_session"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    created_at: Mapped[datetime] = _created()
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
+
+    user: Mapped[AppUser] = relationship(back_populates="sessions")
+
+
+class OidcLogin(Base):
+    """A pending OIDC authorization code + PKCE exchange (short-lived, 10 min).
+
+    For a test login started by an admin (`test_by` set), `settings` holds the
+    unsaved non-secret configuration being tested and `result` holds the
+    step-by-step outcome so the callback never replaces the admin's session.
+    """
+
+    __tablename__ = "oidc_login"
+
+    state: Mapped[str] = mapped_column(String(128), primary_key=True)
+    nonce: Mapped[str] = mapped_column(String(128), nullable=False)
+    verifier: Mapped[str] = mapped_column(String(256), nullable=False)
+    test_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), nullable=True
+    )
+    settings: Mapped[dict | None] = mapped_column(Json, nullable=True)
+    result: Mapped[list | None] = mapped_column(Json, nullable=True)
+    created_at: Mapped[datetime] = _created()

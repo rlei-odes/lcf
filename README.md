@@ -21,8 +21,9 @@ with a new version of the block, changes marked, to accept or decline — holdin
 passage you have settled. **Discuss** is an open conversation about the block that never touches
 the text.*
 
-> **No login yet.** Anyone who can reach the server can use every part of it, setup included. Run
-> it on a trusted network until accounts and roles land (see [Roadmap](#roadmap)).
+> **Authentication built in.** First-run setup creates an initial administrator account, and
+> **Admin → Authentication** lets you configure and test **Active Directory (LDAPS)**, **OpenID
+> Connect (OIDC)**, local fallback accounts, and roles directly in the app.
 
 ## Quick start
 
@@ -131,8 +132,8 @@ The original build plan is done apart from its last item. Next, in order:
 
 1. **Images in documents** — accepted photographs from the evidence desk reaching a document's
    image blocks, and from there the Word export.
-2. **Accounts and roles** — login, and the split between the people who define document types
-   and the people who write documents.
+2. ~~**Accounts and roles**~~ — built: first-login admin bootstrap, in-app LDAPS (Active Directory)
+   and OIDC configuration with live test buttons, and Administrator / Rule builder / Creator roles.
 
 The longer list is in [BACKLOG.md](docs/BACKLOG.md); how the pieces fit is in
 [ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -176,10 +177,11 @@ stopped. An installation configured for SQLite opens the same file with Turso; t
 to Turso's concurrent mode on first connect, and the stock `sqlite3` tools cannot open it after
 that.
 
-Setup is reachable from anywhere the app is, because this normally runs on a headless server and the
-administrator is always remote. It has **no login**: what it may write is bounded by an allowlist of
-configuration keys rather than by who is asking, and it will not repoint a database that is already
-working. Run it on a trusted network. Accounts and roles are the next thing it needs.
+Setup is reachable without sign-in only until the first administrator account is created in Step 3.
+Once that account exists, `/setup` and `/admin` require an administrator sign-in, and every other
+page requires a signed-in user. From **Admin → Authentication** (`/admin/auth`) you can switch to
+**Active Directory (LDAPS)** or **OpenID Connect (OIDC)**, test unsaved settings with **Quick test**
+and a live test login, and manage accounts.
 
 <details>
 <summary>Prefer to do it by hand?</summary>
@@ -311,6 +313,8 @@ lcf seed                                     # publish the example types
 lcf buckets                                  # create missing buckets
 lcf walkthrough                              # drive a 4D end to end, no LLM
 lcf serve                                    # the web application
+lcf add-user USERNAME --admin                # create a local account
+lcf reset-password USERNAME                  # reset a local account's password
 ```
 
 `lcf walkthrough` drives a 4D report through its whole life with no model and no web server —

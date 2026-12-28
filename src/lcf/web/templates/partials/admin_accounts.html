@@ -1,0 +1,110 @@
+{% if notice %}
+<div class="auth-banner ok" style="margin-bottom:var(--s3)">
+  <span class="mark">✓</span>
+  <div>{{ notice }}</div>
+</div>
+{% endif %}
+{% if error %}
+<div class="auth-banner fail" style="margin-bottom:var(--s3)">
+  <span class="mark">✗</span>
+  <div>{{ error }}</div>
+</div>
+{% endif %}
+
+{% if users %}
+<table class="accounts">
+  <thead>
+    <tr>
+      <th>User</th>
+      <th>Source</th>
+      <th>Roles</th>
+      <th>Last sign-in</th>
+      <th>Status &amp; actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for u in users %}
+    <tr class="{{ 'muted-row' if u.disabled }}">
+      <td>
+        <strong>{{ u.display_name or u.username }}</strong>
+        <div class="hint" style="margin:0"><code>{{ u.username }}</code>{% if me and me.id == u.id %} · you{% endif %}</div>
+      </td>
+      <td><span class="chip">{{ u.source }}</span></td>
+      <td>
+        {% if u.is_admin %}<span class="chip good">admin</span>{% endif %}
+        {% if u.is_rule_builder and not u.is_admin %}<span class="chip">rule builder</span>{% endif %}
+        {% if not u.is_admin and not u.is_rule_builder %}<span class="chip">creator</span>{% endif %}
+        {% if u.source == 'local' %}
+        <details class="inline-details">
+          <summary>edit</summary>
+          <form hx-post="/admin/auth/users/{{ u.id }}/roles" hx-target="#accounts-card" hx-swap="innerHTML">
+            <label class="inline-check">
+              <input type="checkbox" name="is_admin" value="1" {{ 'checked' if u.is_admin }}>
+              <span>Administrator</span>
+            </label>
+            <label class="inline-check">
+              <input type="checkbox" name="is_rule_builder" value="1" {{ 'checked' if u.is_rule_builder }}>
+              <span>Rule builder</span>
+            </label>
+            <button type="submit" class="tool">Save roles</button>
+          </form>
+        </details>
+        {% elif u.groups %}
+        <div class="hint" style="margin:2px 0 0">{{ u.groups|length }} group(s)</div>
+        {% endif %}
+      </td>
+      <td class="meta">{{ u.last_login_at|localtime if u.last_login_at else 'never' }}</td>
+      <td>
+        <div class="account-actions">
+          <span class="chip {{ 'bad' if u.disabled else 'good' }}">{{ 'disabled' if u.disabled else 'active' }}</span>
+          <form hx-post="/admin/auth/users/{{ u.id }}/status" hx-target="#accounts-card" hx-swap="innerHTML" style="display:inline;margin:0">
+            <input type="hidden" name="disabled" value="{{ '0' if u.disabled else '1' }}">
+            <button type="submit" class="tool">{{ 'Enable' if u.disabled else 'Disable' }}</button>
+          </form>
+          {% if u.source == 'local' %}
+          <details class="inline-details">
+            <summary>reset password</summary>
+            <form hx-post="/admin/auth/users/{{ u.id }}/password" hx-target="#accounts-card" hx-swap="innerHTML">
+              <input type="password" name="password" minlength="12" placeholder="New password (12+ chars)" required>
+              <button type="submit" class="tool">Set</button>
+            </form>
+          </details>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h4 style="margin-top:var(--s5)">Add local account</h4>
+<form hx-post="/admin/auth/users" hx-target="#accounts-card" hx-swap="innerHTML" hx-disabled-elt="find button">
+  <div class="row">
+    <div class="field">
+      <label for="new-user-name">Username</label>
+      <input type="text" id="new-user-name" name="username" required placeholder="m.mueller">
+    </div>
+    <div class="field">
+      <label for="new-user-display">Display name</label>
+      <input type="text" id="new-user-display" name="display_name" placeholder="Maria Müller">
+    </div>
+    <div class="field">
+      <label for="new-user-pass">Password (12+ chars)</label>
+      <input type="password" id="new-user-pass" name="password" minlength="12" required autocomplete="new-password">
+    </div>
+  </div>
+  <div class="row" style="gap:var(--s4);margin-top:var(--s2)">
+    <label class="inline-check">
+      <input type="checkbox" name="is_rule_builder" value="1">
+      <span>Rule builder <span class="hint" style="display:inline">(can create &amp; edit document types)</span></span>
+    </label>
+    <label class="inline-check">
+      <input type="checkbox" name="is_admin" value="1">
+      <span>Administrator <span class="hint" style="display:inline">(full access including Admin &amp; Setup)</span></span>
+    </label>
+  </div>
+  <div class="actions">
+    <button type="submit">Add local account</button>
+  </div>
+</form>
