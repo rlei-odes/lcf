@@ -169,11 +169,21 @@ def _expected(question_type: str, options: list[str] | None) -> str:
     if kind == "number":
         return "\n\nThe answer is a measured value. Keep its units and its decimal separator."
     if kind == "date":
-        return "\n\nThe answer is a date. Give it as YYYY-MM-DD."
+        return (
+            "\n\nThe answer is a date. Give it as YYYY-MM-DD. Where the passage leaves out"
+            " the year, or names a day by when it was written (`last Thursday`), work the"
+            " date out from the day the passage was sent, which is part of what you were"
+            " given. Where no such day is given, or no single day is meant, the passage"
+            " does not answer the question. The quotation stays as written."
+        )
     if kind == "choice" and options:
         return "\n\nThe answer is one of: " + ", ".join(options)
     if kind == "boolean":
-        return "\n\nThe answer is either `true` or `false`."
+        return (
+            "\n\nThe answer is either `true` or `false`. A passage that declines or rules"
+            " out what is asked answers it with `false`; only one that says nothing either"
+            " way does not answer it."
+        )
     return ""
 
 

@@ -51,7 +51,10 @@ Notes:
   value. "One" does not, because "eine" is usually not a count.
 - An **Identifier** or **Number** the assistant offers must appear in the passage it
   quotes. One that does not is dropped and counted in the run.
-- **Date** parses numeric forms only. Month names are not read.
+- **Date** parses numeric forms only. Month names are not read from the text directly, but the
+  assistant turns "4. September" or "last Thursday" into a full date from the day the mail
+  was sent. The card keeps the original words, so check the year there. Files and pasted
+  text have no such day, so a date without a year in them is not offered.
 - **Identifier** is deliberately strict. Punctuation inside a part number is information.
 - Dates are stored and exported as ISO. Numbers keep the form they were found in.
 
@@ -77,7 +80,7 @@ A question needs at least one. Several is normal; they run in order of cost.
 |---|---|---|---|
 | **Pattern** | nothing | a regular expression run over every passage | the answer has a shape: `LOT-2026-0417`, `NW-CL-88213`, a drawing number |
 | **Keywords** | one call per passage that mentions a keyword | reads only the passages containing your words | no fixed shape, but the text around it is predictable — "Toleranz", "Sollmaß" |
-| **Ask** | one call per ranked passage, capped | ranks every passage and reads the best | neither of the above fits |
+| **Ask** | one call per ranked passage, capped | ranks every passage and reads the best, then others while there is room | neither of the above fits |
 
 - **Write me a pattern**: give one or two real examples and the assistant writes the
   regex. It is checked against your examples before you can keep it, and run over what is

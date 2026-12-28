@@ -119,8 +119,8 @@ async def run(case_id: UUID, progress=None) -> dict:
         plans[step_out.question_id].steps.append(step_out.step)
         errors.extend(problems)
 
-    # What was asked, not what was planned: ranking returns fewer passages than
-    # the plan allows for when fewer share a word with the question.
+    # What was asked, not what was planned: a passage repeating one already read
+    # is not read again to use up the plan.
     calls = sum(plan.calls for plan in plans.values())
 
     async with db_session() as s:
@@ -256,7 +256,7 @@ async def _run_asked(
                     item.chunk.text,
                     question_type=question.type,
                     options=question.options,
-                    where=item.where,
+                    where=item.origin,
                 )
             except (LLMUnavailable, LLMMalformed) as exc:
                 return entry, exc
@@ -320,6 +320,11 @@ async def _run_asked(
             found_by = (
                 f"read from the text · nothing in the question matched any passage,"
                 f" so the first {step.asked} were read in order · quote verified"
+            )
+        elif entry.spare:
+            found_by = (
+                "read from the text · shares no word with the question, read because"
+                " there was room · quote verified"
             )
         else:
             found_by = (

@@ -506,6 +506,19 @@ candidate's own provenance line say *"nothing in the question matched any passag
 were read in order"*. Reading a few beats reading none; presenting document order as a ranking would
 be the actual error.
 
+**Room left is used.** Where fewer passages share a word with the question than
+`LCF_EXTRACT_TOP_K` allows, the rest of the allowance goes to passages that share none, in document
+order. The number answering *"how high is it above sea level?"* may stand in a table that says only
+`1'043.2`. A candidate found this way says so in its provenance line. A passage repeating one already
+being read is left out, because a quoted thread carries the same mail many times; the calls made can
+therefore be fewer than the plan showed, never more.
+
+**A mail's passage is shown with the day it was sent**, weekday included, as each reply in a thread
+has its own. That day is what *"am 4. September"* and *"letzten Donnerstag"* are reckoned from. Today's
+date is never given: it would move an old mail's September into the wrong year, and make the same
+search answer differently on different days. An attachment is shown without a day, because a plan
+mailed in May may have been drawn in 1974.
+
 ### 6.4 Ranking the chunks
 
 BM25 over the case's chunks, with **`bm25s`** and **`PyStemmer`**, the stopword list and stemmer
@@ -651,7 +664,10 @@ candidate:
    tokens, so `batch LOT-2026-04` is not a quotation of `batch LOT-2026-0417`.
 2. **The value is in the quote**, for an `identifier` and a `number` (`ingest/values.py:appears_in`).
    It is compared whole: `12` is not in `112`, `-12` or `10-12`. A number may be spelled differently
-   from its quote, `2` for `zwei` included, but a unit the quote does not carry is a rejection. A `date`, `boolean`, `choice`
+   from its quote, `2` for `zwei` included, but a unit the quote does not carry is a rejection. Two
+   things a document leaves the reader to carry over are allowed: the currency of an amount, unless
+   the quote gives the number another unit (`CHF 12` is not in `12 pcs`), and the name before a list
+   (`Rütimattstrasse 13` is in `Rütimattstrasse 11, 13 und 15`). A `date`, `boolean`, `choice`
    or `text` value legitimately rewords what it quotes and is not held to this.
 
 An answer that fails either is discarded and counted under its own reason.

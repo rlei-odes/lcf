@@ -137,7 +137,7 @@ def provenance(labels: list[Path]) -> dict:
     }
 
 
-async def run_all(files: list[Path], cases: Path, repeat: int) -> list[dict]:
+async def run_all(files: list[Path], cases: Path, repeat: int, kind: str | None) -> list[dict]:
     from lcf.core.db import dispose
 
     seen: list = []
@@ -145,6 +145,7 @@ async def run_all(files: list[Path], cases: Path, repeat: int) -> list[dict]:
     out = []
     for path in files:
         label = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+        label["questions"] = [q for q in label["questions"] if kind in (None, q["type"])]
         for n in range(1, repeat + 1):
             began = time.monotonic()
             result = await one_run(label, cases, seen)
@@ -161,6 +162,7 @@ def main() -> None:
     ap.add_argument("only", nargs="*")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--repeat", type=int, default=3)
+    ap.add_argument("--type", help="ask only the questions of this type")
     args = ap.parse_intermixed_args()
     folder = HERE / "labels"
     files = [folder / f"{c}.yaml" for c in args.only] or sorted(folder.glob("*.yaml"))
@@ -181,7 +183,7 @@ def main() -> None:
             capture_output=True,
         )
         meta = provenance(files)
-        runs = asyncio.run(run_all(files, args.cases, args.repeat))
+        runs = asyncio.run(run_all(files, args.cases, args.repeat, args.type))
 
     report = {"meta": meta, "runs": runs}
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

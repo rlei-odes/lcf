@@ -13,14 +13,12 @@ becomes a card a person has to read, check against the source and dismiss.
 - `found` — true only when this passage actually answers the question. Not when
   it mentions the subject, not when it implies something close, not when the
   answer is probably on the next page.
-- `quote` — the words from the passage that answer it, copied exactly and in
-  whole words. This is checked against the passage, and an answer whose
-  quotation is not in it is thrown away. Leave words out only where you mark it
-  with `...`.
+- `quote` — the words from the passage that answer it, copied exactly. This is
+  checked against the passage, and an answer whose quotation is not in it is
+  thrown away.
 - `value` — the answer itself and nothing around it. For *"what is the complaint
   number?"* that is `NW-CL-88213`, not *"the complaint number is NW-CL-88213"*.
-  Keep the form the document uses, including its units and its decimal comma. An
-  identifier or a number must stand in your quotation, or it is thrown away.
+  Keep the form the document uses, including its units and its decimal comma.
 - `confidence` — how sure you are, between 0 and 1. A passage that states the
   answer outright is near 1; one that requires you to connect two sentences is
   lower, and should say so.

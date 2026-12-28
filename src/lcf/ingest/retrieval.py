@@ -70,6 +70,9 @@ class Ranked:
     # survived tokenisation into any of them. The order is then document order
     # and the caller has to say so rather than present it as a ranking.
     arbitrary: bool = False
+    # Shares no word with the query, unlike others of its corpus that do: read
+    # only because there was room left.
+    spare: bool = False
 
 
 def compile_pattern(pattern: str):

@@ -6,6 +6,7 @@ anything about HTTP. The pattern tier needs no model at all.
 """
 
 import uuid
+from email.message import EmailMessage
 from types import SimpleNamespace
 
 import pytest
@@ -447,9 +448,12 @@ async def test_a_call_that_failed_is_counted_as_failed(batches, monkeypatch):
 
 
 async def test_a_run_records_the_calls_it_made_not_the_ones_it_planned(batches, monkeypatch):
-    """Only one of the two passages shares a word with the question."""
+    """A repeat of a passage already read is not read again to use up the plan."""
     async with session() as s:
-        await evidence.add_paste(s, batches, "Nothing here concerns that at all.")
+        await evidence.add_paste(s, batches, "Nothing here concerns that.")
+        again = await evidence.add_paste(s, batches, "Quoted in the next mail.")
+        for chunk in await evidence.chunks_of(s, again.id):
+            chunk.text = "Nothing here concerns that."
     _model(monkeypatch, found=False)
     await _question(
         batches, "Which?", "text", Command(kind="ask", ask="scratched sealing"), multiple=True
@@ -458,10 +462,61 @@ async def test_a_run_records_the_calls_it_made_not_the_ones_it_planned(batches, 
         planned = (await extraction.plan(s, batches)).calls
     outcome = await extraction.run(batches)
 
-    assert (planned, outcome["calls"]) == (2, 1)
+    assert (planned, outcome["calls"]) == (3, 2)
     async with session() as s:
-        assert (await extraction.runs_of(s, batches))[0].calls == 1
+        assert (await extraction.runs_of(s, batches))[0].calls == 2
     _reconciles(outcome)
+
+
+async def test_a_mail_is_shown_with_the_day_it_was_sent_and_its_attachment_is_not(db, monkeypatch):
+    seen = []
+
+    async def fake(system, user, schema, **kwargs):
+        seen.append(user)
+        return SimpleNamespace(data={"found": False})
+
+    monkeypatch.setattr("lcf.llm.calls.evidence._complete_json", fake)
+    message = EmailMessage()
+    message["From"] = "a.gisler@example.ch"
+    message["Subject"] = "Termin"
+    message["Date"] = "Fri, 05 Jun 2026 14:10:00 +0200"
+    message.set_content(
+        "Die Sitzung ist am 4. September.\n\n"
+        "Von: C. Muster <c.muster@example.ch>\nGesendet: 03.06.2026 11:30\n"
+        "An: A. Gisler <a.gisler@example.ch>\nBetreff: Termin\n\nWann ist die Sitzung?\n"
+    )
+    message.add_attachment("Plan von der Sitzung", filename="plan.txt")
+    async with session() as s:
+        case_id = (await evidence.create_case(s, f"test-extract-{uuid.uuid4().hex[:8]}")).id
+        source = await evidence.add_file(s, case_id, message.as_bytes(), "a.eml")
+        source_id = str(source.id)
+    try:
+        await evidence.parse_source_job(None, source_id, None)
+        await _question(case_id, "Sitzung?", "date", Command(kind="ask", ask="Sitzung?"))
+        await extraction.run(case_id)
+    finally:
+        async with session() as s:
+            await s.execute(delete(EvidenceCase).where(EvidenceCase.id == case_id))
+
+    heads = {u.rsplit("\n\n", 1)[1]: u.splitlines()[2] for u in seen}
+    assert heads["Die Sitzung ist am 4. September."].endswith(", sent Friday 2026-06-05.")
+    assert heads["Wann ist die Sitzung?"].endswith(", sent Wednesday 2026-06-03.")
+    assert "sent" not in heads["Plan von der Sitzung"]
+
+
+async def test_room_left_goes_to_passages_that_share_no_word(batches, monkeypatch):
+    async with session() as s:
+        await evidence.add_paste(s, batches, "Kote 1'043.2")
+    _model(monkeypatch, ("1'043.2", "Kote 1'043.2"))
+    await _question(
+        batches, "How high?", "number", Command(kind="ask", ask="scratched sealing height")
+    )
+    await extraction.run(batches)
+    async with session() as s:
+        (entry,) = await extraction.review(s, batches)
+    (row,) = entry.groups[0].rows
+    assert row.value == "1'043.2"
+    assert "shares no word with the question" in row.found_by
 
 
 async def test_dismissing_a_count_does_not_hide_a_length(batches):

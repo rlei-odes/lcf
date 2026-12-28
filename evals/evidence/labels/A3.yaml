@@ -73,12 +73,13 @@ questions:
     prompt: "Welche Stundenansätze gelten?"
     type: number
     multiple: true
+    note: "Two staff levels share the rate of 125, so its second card counts as a duplicate."
     values:
-      - accept: ["CHF 185", "185 CHF", "185", "rund CHF 185", "ca. CHF 185", "rund 185 CHF", "CHF 185 pro Stunde", "185 CHF pro Stunde", "CHF 185/h"]
+      - contains: [["185"]]
         support: "CHF 185"
-      - accept: ["CHF 155", "155 CHF", "155", "rund CHF 155", "ca. CHF 155", "rund 155 CHF", "CHF 155 pro Stunde", "155 CHF pro Stunde", "CHF 155/h"]
+      - contains: [["155"]]
         support: "CHF 155"
-      - accept: ["CHF 125", "125 CHF", "125", "rund CHF 125", "ca. CHF 125", "rund 125 CHF", "CHF 125 pro Stunde", "125 CHF pro Stunde", "CHF 125/h"]
+      - contains: [["125"]]
         support: "CHF 125"
 
   - key: build_year

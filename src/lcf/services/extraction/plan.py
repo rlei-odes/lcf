@@ -1,6 +1,7 @@
 """Planning and passage selection for Evidence Desk extraction runs."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -19,6 +20,8 @@ MAX_PATTERN_HITS = 400
 # How many keyword hits ranked too low to be read are kept on the run. Enough to
 # see what was skipped; a keyword in every passage is a keyword to fix instead.
 MAX_UNREAD_LISTED = 20
+# Not `strftime`, whose names follow the locale.
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 @dataclass
@@ -66,6 +69,20 @@ class Scoped:
         if self.chunk.path:
             bits.append(self.chunk.path)
         return " · ".join(bits)
+
+    @property
+    def origin(self) -> str:
+        """`where`, and for a mail the day it was sent, as the assistant is told it.
+
+        What "am 4. September" or "last Thursday" is reckoned from. Never today's
+        date, which would move an old mail's September into the wrong year. An
+        attachment gets none: a plan mailed in May may have been drawn in 1974.
+        """
+        try:
+            sent = datetime.fromisoformat(str((self.chunk.meta or {}).get("sent_at")))
+        except ValueError:
+            return self.where
+        return f"{self.where}, sent {_WEEKDAYS[sent.weekday()]} {sent.date().isoformat()}"
 
 
 @dataclass
@@ -253,10 +270,19 @@ def _ranked(
     # German chunk the query really matched is worth more than an English one
     # returned in document order because nothing matched at all.
     merged.sort(key=lambda r: (r.arbitrary, -r.score))
-    return [
-        retrieval.Ranked(index=r.index, score=r.score, rank=position, arbitrary=r.arbitrary)
-        for position, r in enumerate(merged[:top_k], start=1)
-    ]
+    merged = merged[:top_k]
+
+    # Room left is used, in document order: the number that answers "how high is
+    # it" may stand in a table sharing no word with the question. Not on a text
+    # already being read, since a quoted thread repeats the same mail many times.
+    texts_read = {scoped[r.index].chunk.text for r in merged}
+    for index in among:
+        if len(merged) >= top_k:
+            break
+        if (text := scoped[index].chunk.text) not in texts_read:
+            texts_read.add(text)
+            merged.append(retrieval.Ranked(index=index, score=0.0, rank=0, spare=True))
+    return [replace(r, rank=position) for position, r in enumerate(merged, start=1)]
 
 
 async def _scoped(session: AsyncSession, case_id: UUID) -> list[Scoped]:

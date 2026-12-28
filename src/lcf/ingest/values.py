@@ -51,6 +51,14 @@ _NUMBER_WORDS = {
     for number, word in enumerate(words.split(), start=2)
 }
 _NUMBER_WORD = re.compile(rf"\b(?:{'|'.join(_NUMBER_WORDS)})\b", re.IGNORECASE)
+_CURRENCY = r"(?:CHF|EUR|USD|GBP|SFr\.?|Fr\.|€|\$|£)"
+# What a number in a quote may be a count or a measure of. An amount of money is
+# not read out of `12 pcs`.
+_MEASURE = (
+    r"(?:[mckµ]?m[23²³]?|[kmµ]?g|t|[mcd]?l|h|s|min|[mkM]?[WVAN]|°C?|K|%|‰|bar|Pa|Hz"
+    r"|Stk\.?|Stück|Std\.?|Stunden?|Tage?n?|Arbeitstage?n?|Teile?n?|pcs|parts?|pieces?"
+    r"|hours?|days?)"
+)
 _TRUE = {"true", "yes", "ja", "y", "1", "wahr"}
 _FALSE = {"false", "no", "nein", "n", "0", "falsch"}
 
@@ -132,6 +140,10 @@ def appears_in(value: object, quote: str, question_type: str = "text") -> bool:
     written with another decimal or thousands separator than the quote uses, or
     as a digit where the quote has a word (`2` for `zwei`), and either kind may be
     spaced differently.
+
+    Two things a document leaves for the reader to carry over are allowed for:
+    the currency of an amount, which a table keeps in its heading, and the name
+    in front of a list, as in `Rütimattstrasse 11, 13 und 15`.
     """
     kind = (question_type or "text").lower()
     if kind not in ("identifier", "number"):
@@ -151,7 +163,36 @@ def appears_in(value: object, quote: str, question_type: str = "text") -> bool:
         after = r"(?![\d_])(?![-/.,'’]\d)" if needle[-1:].isdigit() else r"(?!\w)(?!/\w)"
     if not needle:
         return False
-    return re.search(before + _spaced(needle) + after, haystack) is not None
+    if re.search(before + _spaced(needle) + after, haystack):
+        return True
+    if kind == "number":
+        return _amount_in(needle, haystack, before)
+    return _listed_in(needle, haystack, before, after)
+
+
+def _amount_in(needle: str, haystack: str, before: str) -> bool:
+    """An amount whose currency the quote does not put next to it."""
+    amount = re.sub(rf"^{_CURRENCY}\s*|\s*{_CURRENCY}$", "", needle)
+    if amount == needle or not re.fullmatch(r"-?[\d.,'’]+", amount):
+        return False
+    other = rf"(?!\s*(?:{_CURRENCY}|{_MEASURE}(?!\w)))"
+    after = rf"(?![\d_])(?![-/.,'’]\d){other}"
+    return any(
+        not re.search(rf"{_CURRENCY}\s*$", haystack[: hit.start()])
+        for hit in re.finditer(before + re.escape(amount) + after, haystack)
+    )
+
+
+def _listed_in(needle: str, haystack: str, before: str, after: str) -> bool:
+    """`Rütimattstrasse 13` out of `Rütimattstrasse 11, 13 und 15`."""
+    name, _, last = needle.rpartition(" ")
+    if not name or not re.search(r"\d", last):
+        return False
+    earlier = r"(?:[^\s,;&]*\d[^\s,;&]*\s*(?:[,;&]|\b(?:und|and|oder|or|sowie)\b)\s*)+"
+    return (
+        re.search(before + _spaced(name) + r"\s+" + earlier + re.escape(last) + after, haystack)
+        is not None
+    )
 
 
 def _spaced(needle: str) -> str:

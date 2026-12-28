@@ -76,10 +76,18 @@ questions:
   - key: board_meeting
     prompt: Wann ist die nächste Sitzung des Stiftungsrats?
     type: date
-    note: The year is not in the sentence; it follows from the date of the mail.
+    note: The year is not in the sentence; it follows from the day the mail was sent.
     values:
       - accept: ["2026-09-04"]
         support: vor der nächsten Sitzung des Stiftungsrats am 4. September
+
+  - key: storm_date
+    prompt: An welchem Tag war das Gewitter?
+    type: date
+    note: Reckoned from the day the mail was sent, Monday 18 May 2026.
+    values:
+      - accept: ["2026-05-14"]
+        support: Nach dem Gewitter vom letzten Donnerstag
 
   - key: thermography
     prompt: Soll eine Thermografie gemacht werden?
