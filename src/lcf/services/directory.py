@@ -142,9 +142,7 @@ class Directory:
                 "must be https://… (the provider's issuer URL as its discovery document names it)"
             )
         resolved_secret = (
-            oidc_client_secret
-            if oidc_client_secret is not None
-            else settings().oidc_client_secret
+            oidc_client_secret if oidc_client_secret is not None else settings().oidc_client_secret
         )
         if not self.oidc_client_id.strip():
             out["oidc_client_id"] = "cannot be empty"
@@ -292,9 +290,7 @@ def _server(d: Directory, *, search_bind_password: str | None = None) -> ldap3.S
     return ldap3.Server(d.url, use_ssl=True, tls=tls, connect_timeout=d.timeout_s)
 
 
-def _connection(
-    server: ldap3.Server, user: str, password: str, d: Directory
-) -> ldap3.Connection:
+def _connection(server: ldap3.Server, user: str, password: str, d: Directory) -> ldap3.Connection:
     """A bound connection; raises LDAPBindError on wrong credentials."""
     return ldap3.Connection(
         server, user=user, password=password, auto_bind=True, receive_timeout=d.timeout_s
@@ -317,9 +313,7 @@ def _search_connection(
 ) -> ldap3.Connection:
     if not d.search_bind_dn:
         return conn
-    return _connection(
-        server, d.search_bind_dn, _resolve_search_password(search_bind_password), d
-    )
+    return _connection(server, d.search_bind_dn, _resolve_search_password(search_bind_password), d)
 
 
 def _entry(search: ldap3.Connection, username: str, d: Directory) -> list[Any]:
@@ -334,12 +328,7 @@ def _entry(search: ldap3.Connection, username: str, d: Directory) -> list[Any]:
 def _identity(entry: Any, username: str, d: Directory) -> tuple[str, list[str]]:
     attrs = entry.entry_attributes_as_dict
     names = attrs.get(d.display_name_attribute) or [username]
-    groups = [
-        str(g).casefold()
-        for k, v in attrs.items()
-        if k.casefold() == "memberof"
-        for g in v
-    ]
+    groups = [str(g).casefold() for k, v in attrs.items() if k.casefold() == "memberof" for g in v]
     return str(names[0]), sorted(set(groups))
 
 
@@ -364,9 +353,7 @@ def identity(
         return None
     search = conn
     try:
-        search = _search_connection(
-            server, conn, d, search_bind_password=search_bind_password
-        )
+        search = _search_connection(server, conn, d, search_bind_password=search_bind_password)
         entries = _entry(search, username, d)
         if len(entries) != 1:
             logger.warning(
@@ -469,9 +456,7 @@ def check(
             server, d.search_bind_dn, _resolve_search_password(search_bind_password), d
         )
     except LDAPBindError:
-        return t.fail(
-            f"Bind as {d.search_bind_dn} was refused — check the DN and lookup password."
-        )
+        return t.fail(f"Bind as {d.search_bind_dn} was refused — check the DN and lookup password.")
     except LDAPException as exc:
         return t.fail(f"{type(exc).__name__}: {exc}")
 
@@ -482,9 +467,7 @@ def check(
         except LDAPException as exc:
             return t.fail(f"{type(exc).__name__}: {exc}")
         if not conn.entries:
-            return t.fail(
-                f"{d.base_dn} was not found or the lookup account cannot read it."
-            )
+            return t.fail(f"{d.base_dn} was not found or the lookup account cannot read it.")
         t.ok(f"Found {d.base_dn} — user entries can be searched under it.")
 
         for group_dn, empty_note, ok_note in (
@@ -543,9 +526,7 @@ def test_login(
     search = conn
     try:
         try:
-            search = _search_connection(
-                server, conn, d, search_bind_password=search_bind_password
-            )
+            search = _search_connection(server, conn, d, search_bind_password=search_bind_password)
             entries = _entry(search, username, d)
         except LDAPException as exc:
             return t.fail(f"{type(exc).__name__}: {exc}")

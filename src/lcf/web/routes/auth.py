@@ -194,9 +194,7 @@ async def oidc_login_start(request: Request, next: str = "/"):
 
 
 @router.get("/auth/oidc/callback")
-async def oidc_callback(
-    request: Request, state: str = "", code: str = "", error: str = ""
-):
+async def oidc_callback(request: Request, state: str = "", code: str = "", error: str = ""):
     address = client_address(request)
     async with session() as s:
         p = await oidc.pending(s, state) if state else None
@@ -414,9 +412,7 @@ async def admin_auth_check(request: Request):
             }
         ]
     elif d.method == "ldap":
-        steps = await asyncio.to_thread(
-            directory.check, d, search_bind_password=typed_ldap_pw
-        )
+        steps = await asyncio.to_thread(directory.check, d, search_bind_password=typed_ldap_pw)
     else:
         steps = await asyncio.to_thread(oidc.check, d, client_secret=typed_oidc_secret)
 
@@ -480,9 +476,7 @@ async def admin_auth_test_oidc(request: Request) -> JSONResponse:
 
     try:
         async with session() as s:
-            url, state = await oidc.start(
-                s, d, test_by=user.id, client_secret=typed_oidc_secret
-            )
+            url, state = await oidc.start(s, d, test_by=user.id, client_secret=typed_oidc_secret)
     except (oidc.LoginError, httpx2.HTTPError) as exc:
         return JSONResponse({"error": str(exc) or type(exc).__name__}, status_code=422)
     return JSONResponse({"url": url, "state": state})
@@ -753,9 +747,7 @@ async def setup_bootstrap_admin(request: Request):
     else:
         try:
             async with session() as s:
-                created, token = await auth.bootstrap_admin(
-                    s, username, password, display_name
-                )
+                created, token = await auth.bootstrap_admin(s, username, password, display_name)
         except ValueError as exc:
             error = str(exc)
 

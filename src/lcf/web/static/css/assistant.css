@@ -345,6 +345,7 @@ details.peek pre.candidate {
    growing past the viewport and taking the close button with it. */
 .modal-body pre.passage { max-height: 62vh; }
 
+:root[data-theme="dark"] .modal { background: rgba(0, 0, 0, .55); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .modal { background: rgba(0, 0, 0, .55); }
 }
@@ -396,6 +397,7 @@ button.danger:hover { background: color-mix(in srgb, var(--blocker) 85%, #000); 
   .layout.three > .assistant { justify-self: start; width: 100%; max-width: 500px; }
 }
 
+:root[data-theme="dark"] button.danger { color: #1f0f0b; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) button.danger { color: #1f0f0b; }
 }

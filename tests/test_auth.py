@@ -117,6 +117,30 @@ def test_unsafe_usernames_are_rejected(bad_name):
     assert auth.normalize_username(bad_name) is None
 
 
+@pytest.mark.parametrize(
+    ("display_name", "username", "expected"),
+    [
+        ("Anna Keller", "anna", "AK"),
+        ("head.pumps@corp.example", "head.pumps", "HP"),
+        ("", "admin", "AD"),
+        ("Roger", "roger", "RO"),
+    ],
+)
+def test_user_initials(display_name, username, expected):
+    import uuid
+
+    u = auth.User(
+        id=uuid.uuid4(),
+        source="local",
+        username=username,
+        display_name=display_name,
+        is_admin=False,
+        is_rule_builder=False,
+        groups=frozenset(),
+    )
+    assert u.initials == expected
+
+
 # --- First-login bootstrap, sessions, logout & rate limiting -----------------
 
 
@@ -368,9 +392,7 @@ def test_ldaps_quick_test_test_login_and_in_app_save(auth_env, mock_ldap):
         assert "Bound as cn=svc-lcf,dc=corp,dc=test" in check_ok.text
 
         # Quick test with wrong lookup password -> unmistakable failure at Lookup account!
-        check_bad = c.post(
-            "/admin/auth/check", data={**ldap_form, "search_bind_password": "wrong"}
-        )
+        check_bad = c.post("/admin/auth/check", data={**ldap_form, "search_bind_password": "wrong"})
         assert "Action needed" in check_bad.text
         assert "refused" in check_bad.text
 
@@ -392,9 +414,7 @@ def test_ldaps_quick_test_test_login_and_in_app_save(auth_env, mock_ldap):
 
     # Real LDAPS sign-in as Alice (admin) and Bob (creator, not rule builder).
     with TestClient(app, follow_redirects=False) as alice_client:
-        r = alice_client.post(
-            "/login", data={"username": "alice", "password": "alice-ad-password"}
-        )
+        r = alice_client.post("/login", data={"username": "alice", "password": "alice-ad-password"})
         assert r.status_code == 303
         assert alice_client.get("/admin/auth").status_code == 200
 

@@ -189,9 +189,7 @@ async def save_writing(request: Request, document_id: UUID, key: str):
             )
             draft = next((p for p in pending.get(block.key, []) if not p.remark), None)
             if draft is not None:
-                await proposals.accept(
-                    s, draft.id, edited_value=value, actor=actor_of(request)
-                )
+                await proposals.accept(s, draft.id, edited_value=value, actor=actor_of(request))
             elif not proposals.same_value(value, view.block_value(key, block.key)):
                 result = await documents.set_block(
                     s, document_id, key, block.key, value, actor=actor_of(request)

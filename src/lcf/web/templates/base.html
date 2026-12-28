@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Lancy Content Flow{% endblock %}</title>
+  {# Applied before first paint so a dark page never flashes white. #}
+  <script src="{{ asset('theme.js') }}"></script>
   {# Versioned by file mtime: a cached stylesheet one edit behind the markup
      renders the page unstyled rather than broken, which reads as a design
      failure instead of a caching one. #}
@@ -50,25 +52,50 @@
     </nav>
     {% endif %}
     <span class="sub" id="crumbs">{%- block subtitle %}{% endblock -%}</span>
-    {% if current_user %}
-    <div class="user-bar">
-      <span class="user-name" title="{{ current_user.username }} ({{ current_user.source }})">
-        {{ current_user.label }}
-      </span>
-      {% if current_user.is_admin %}
-      <span class="chip good">admin</span>
-      {% elif current_user.is_rule_builder %}
-      <span class="chip">rule builder</span>
+    <div class="top-end">
+      <span class="version">v{{ version() }}</span>
+      <button type="button" id="theme-toggle" class="icon-btn theme-btn"
+              aria-label="Switch colour theme" title="Switch colour theme">
+        <svg class="ic-system" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="10" cy="10" r="6.5"/>
+          <path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor" stroke="none"/>
+        </svg>
+        <svg class="ic-light" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="10" cy="10" r="3.2"/>
+          <path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3"/>
+        </svg>
+        <svg class="ic-dark" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 12.2A6.5 6.5 0 0 1 7.8 4a6.5 6.5 0 1 0 8.2 8.2z"/>
+        </svg>
+      </button>
+      {% if current_user %}
+      <details class="user-menu">
+        <summary class="user-avatar" title="{{ current_user.label }} ({{ current_user.username }})"
+                 aria-label="Account menu for {{ current_user.label }}">
+          {{ current_user.initials }}
+        </summary>
+        <div class="user-popover">
+          <div class="user-popover-head">
+            <strong>{{ current_user.label }}</strong>
+            <div class="hint" style="margin:2px 0 0">
+              <code>{{ current_user.username }}</code>
+              {% if current_user.is_admin %}
+              · <span class="chip good">admin</span>
+              {% elif current_user.is_rule_builder %}
+              · <span class="chip">rule builder</span>
+              {% endif %}
+            </div>
+          </div>
+          {% if current_user.is_admin %}
+          <a class="user-popover-item" href="/admin/auth">Authentication &amp; accounts</a>
+          {% endif %}
+          <form method="post" action="/logout" style="margin:0">
+            <button type="submit" class="user-popover-item danger-item">Sign out</button>
+          </form>
+        </div>
+      </details>
       {% endif %}
-      <form method="post" action="/logout" style="display:inline;margin:0">
-        <button type="submit" class="tool">Sign out</button>
-      </form>
     </div>
-    {% endif %}
-    {# Far right, so it is the last thing read rather than something competing
-       with where you are. Worth having on screen: the first question about any
-       behaviour is which build is showing it. #}
-    <span class="version">v{{ version() }}</span>
   </header>
   <main>{% block content %}{% endblock %}</main>
 </body>

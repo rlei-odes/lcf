@@ -70,6 +70,17 @@ class User:
         return self.display_name or self.username
 
     @property
+    def initials(self) -> str:
+        """Up to two uppercase initials for the top-bar avatar pill."""
+        base = self.label.split("@", 1)[0]
+        words = [w for w in re.split(r"[\s._-]+", base) if w]
+        if len(words) >= 2:
+            return (words[0][0] + words[1][0]).upper()
+        if words:
+            return words[0][:2].upper()
+        return "?"
+
+    @property
     def can_build_rules(self) -> bool:
         return self.is_admin or self.is_rule_builder
 
@@ -107,9 +118,7 @@ _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, **_SCRYPT)
-    return (
-        f"scrypt${_SCRYPT['n']}${_SCRYPT['r']}${_SCRYPT['p']}${salt.hex()}${digest.hex()}"
-    )
+    return f"scrypt${_SCRYPT['n']}${_SCRYPT['r']}${_SCRYPT['p']}${salt.hex()}${digest.hex()}"
 
 
 def verify_password(password: str, stored: str | None) -> bool:
@@ -251,9 +260,7 @@ async def session_user(session: AsyncSession, token: str) -> User | None:
 async def logout(session: AsyncSession, token: str) -> None:
     if not token:
         return
-    await session.execute(
-        delete(UserSession).where(UserSession.token_hash == _token_hash(token))
-    )
+    await session.execute(delete(UserSession).where(UserSession.token_hash == _token_hash(token)))
 
 
 async def _upsert_external_user(
@@ -268,9 +275,7 @@ async def _upsert_external_user(
 ) -> AppUser | None:
     """Create or refresh a directory/OIDC user row; None if disabled by an admin."""
     global _bootstrapped_cache
-    is_admin, is_rule_builder = directory.resolve_roles(
-        groups, admin_group, rule_builder_group
-    )
+    is_admin, is_rule_builder = directory.resolve_roles(groups, admin_group, rule_builder_group)
     clean_groups = sorted({g.casefold() for g in groups})
     row = await session.scalar(
         select(AppUser).where(AppUser.source == source, AppUser.username == username)
@@ -375,9 +380,7 @@ async def oidc_login(
 # --- Rate limiting & login event log -----------------------------------------
 
 
-async def login_wait(
-    session: AsyncSession, username: str, address: str | None
-) -> float | None:
+async def login_wait(session: AsyncSession, username: str, address: str | None) -> float | None:
     """Seconds until this username or client IP may attempt login again, or None.
 
     Counts recent failed `auth.login` events from the event log, resetting a
@@ -434,11 +437,7 @@ async def record_login_event(
     who = username or "unknown"
     via = f" via {method}" if method else ""
     detail = f": {error}" if error else ""
-    summary = (
-        f"Signed in as {who}{via}"
-        if ok
-        else f"Sign-in {outcome} for {who}{via}{detail}"
-    )
+    summary = f"Signed in as {who}{via}" if ok else f"Sign-in {outcome} for {who}{via}{detail}"
     meta: dict[str, object] = {"outcome": outcome}
     if username:
         meta["username"] = username
@@ -455,16 +454,14 @@ async def record_login_event(
 
 
 async def list_users(session: AsyncSession) -> list[AppUser]:
-    return list(
-        await session.scalars(
-            select(AppUser).order_by(AppUser.username, AppUser.source)
-        )
-    )
+    return list(await session.scalars(select(AppUser).order_by(AppUser.username, AppUser.source)))
 
 
 async def _active_admin_count(session: AsyncSession, *, exclude_id: UUID | None = None) -> int:
-    q = select(func.count()).select_from(AppUser).where(
-        AppUser.is_admin.is_(True), AppUser.disabled.is_(False)
+    q = (
+        select(func.count())
+        .select_from(AppUser)
+        .where(AppUser.is_admin.is_(True), AppUser.disabled.is_(False))
     )
     if exclude_id is not None:
         q = q.where(AppUser.id != exclude_id)
@@ -508,9 +505,7 @@ async def create_local_user(
     return row
 
 
-async def set_local_password(
-    session: AsyncSession, user_id: UUID, password: str
-) -> str | None:
+async def set_local_password(session: AsyncSession, user_id: UUID, password: str) -> str | None:
     """Reset a local account's password and revoke its existing sessions."""
     check_password(password)
     row = await session.get(AppUser, user_id)
@@ -561,9 +556,7 @@ async def set_local_roles(
     return row
 
 
-async def set_disabled(
-    session: AsyncSession, user_id: UUID, disabled: bool
-) -> AppUser | None:
+async def set_disabled(session: AsyncSession, user_id: UUID, disabled: bool) -> AppUser | None:
     row = await session.get(AppUser, user_id)
     if row is None:
         return None
