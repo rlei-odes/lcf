@@ -560,6 +560,7 @@ which cards merge and which dismissals are remembered, so anything it left out w
 | `1,234`, `1.234`, `1234` | three values: one separator with one to three digits before it and exactly three after reads either way, so it is kept as written. `0,125` is not in doubt |
 | `12 mm`, `12 pcs`, `12` | three values. A unit keeps its case, because `mW` is not `MW` |
 | `10-20 mm`, `M8 x 45`, `<12 mm` | themselves, in full |
+| `zwei Wohnungen`, `2 Wohnungen` | one value: a number written as a word, two to twelve in German or English, where the value has no digits |
 
 Where the reading is in doubt the desk shows a card too many rather than one too few: a duplicate
 card costs a click, and a wrong merge is off by a factor of a thousand where nobody is looking.
@@ -650,7 +651,7 @@ candidate:
    tokens, so `batch LOT-2026-04` is not a quotation of `batch LOT-2026-0417`.
 2. **The value is in the quote**, for an `identifier` and a `number` (`ingest/values.py:appears_in`).
    It is compared whole: `12` is not in `112`, `-12` or `10-12`. A number may be spelled differently
-   from its quote, but a unit the quote does not carry is a rejection. A `date`, `boolean`, `choice`
+   from its quote, `2` for `zwei` included, but a unit the quote does not carry is a rejection. A `date`, `boolean`, `choice`
    or `text` value legitimately rewords what it quotes and is not held to this.
 
 An answer that fails either is discarded and counted under its own reason.

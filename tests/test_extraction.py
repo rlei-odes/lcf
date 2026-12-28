@@ -446,6 +446,24 @@ async def test_a_call_that_failed_is_counted_as_failed(batches, monkeypatch):
     _reconciles(outcome)
 
 
+async def test_a_run_records_the_calls_it_made_not_the_ones_it_planned(batches, monkeypatch):
+    """Only one of the two passages shares a word with the question."""
+    async with session() as s:
+        await evidence.add_paste(s, batches, "Nothing here concerns that at all.")
+    _model(monkeypatch, found=False)
+    await _question(
+        batches, "Which?", "text", Command(kind="ask", ask="scratched sealing"), multiple=True
+    )
+    async with session() as s:
+        planned = (await extraction.plan(s, batches)).calls
+    outcome = await extraction.run(batches)
+
+    assert (planned, outcome["calls"]) == (2, 1)
+    async with session() as s:
+        assert (await extraction.runs_of(s, batches))[0].calls == 1
+    _reconciles(outcome)
+
+
 async def test_dismissing_a_count_does_not_hide_a_length(batches):
     await _question(
         batches,

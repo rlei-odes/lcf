@@ -97,11 +97,13 @@ def _units(
     subject: str | None,
 ) -> list[Unit]:
     """One unit per paragraph, attributed to the reply it belongs to."""
-    from mailparser_reply import EmailReplyParser
+    from mailparser_reply import EmailMessage
 
     trail = [subject.strip()] if subject and subject.strip() else []
     try:
-        thread = EmailReplyParser(languages=["de", "en"]).read(body)
+        # `keep_hyphen_lists`, because otherwise a line starting `- ` opens a
+        # signature and a bulleted list takes the rest of the mail away with it.
+        thread = EmailMessage(text=body, languages=["de", "en"], keep_hyphen_lists=True).read()
         replies = list(thread.replies)
     except Exception:  # noqa: BLE001 — never lose a mail to a parser quirk
         replies = []

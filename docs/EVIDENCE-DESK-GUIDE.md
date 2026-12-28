@@ -47,6 +47,8 @@ Notes:
 - **Number** understands `1'234.50`, `1.234,50` and `1,234.50` as the same number.
   `1,234` and `1.234` could each be a thousand or a decimal, so they are never merged with
   each other or with `1234`: you see a card for each and decide.
+- Number words from two to twelve count in German and English: `zwei` and `2` are one
+  value. "One" does not, because "eine" is usually not a count.
 - An **Identifier** or **Number** the assistant offers must appear in the passage it
   quotes. One that does not is dropped and counted in the run.
 - **Date** parses numeric forms only. Month names are not read.

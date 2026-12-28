@@ -119,12 +119,16 @@ async def run(case_id: UUID, progress=None) -> dict:
         plans[step_out.question_id].steps.append(step_out.step)
         errors.extend(problems)
 
+    # What was asked, not what was planned: ranking returns fewer passages than
+    # the plan allows for when fewer share a word with the question.
+    calls = sum(plan.calls for plan in plans.values())
+
     async with db_session() as s:
         run_row = EvidenceRun(
             case_id=case_id,
             sources=len({item.source.id for item in scoped}),
             chunks=len(scoped),
-            calls=total,
+            calls=calls,
             duration_ms=int((time.monotonic() - started) * 1000),
             errors=errors or None,
         )
@@ -138,10 +142,10 @@ async def run(case_id: UUID, progress=None) -> dict:
         "extraction {}: {} chunks, {} calls, {} candidates",
         case_id,
         len(scoped),
-        total,
+        calls,
         stats.get("candidates", 0),
     )
-    return {"chunks": len(scoped), "calls": total, "errors": errors} | stats
+    return {"chunks": len(scoped), "calls": calls, "errors": errors} | stats
 
 
 def _run_pattern(

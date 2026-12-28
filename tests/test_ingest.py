@@ -153,6 +153,16 @@ def test_mail_lifts_the_sender_and_its_domain():
     assert "qs@wirgmbh.de" in parsed.meta["cc"]
 
 
+def test_a_bulleted_list_does_not_end_a_mail():
+    parsed = mail.from_text(
+        "Guten Tag\n\nUnsere Angaben:\n\n- Breite 6.50 m\n- Farbe DB 703\n\n"
+        "Wir sind auf ca. 800 m.\n\n-- \nPeter Meier\nDisclaimer"
+    )
+    text = " ".join(u.text for u in parsed.units)
+    assert "Breite 6.50 m" in text and "DB 703" in text and "ca. 800 m" in text
+    assert "Peter Meier" not in text, "a real signature still goes"
+
+
 def test_mail_strips_the_signature_and_the_disclaimer():
     """This is where the perceived quality of the whole feature sits.
 
@@ -369,6 +379,8 @@ def test_every_supported_language_has_a_stopword_list():
         ("10,0 – 20,0 mm", "10-20 mm", "number", True),
         ("M8 x 45", "8", "number", False),
         ("M8 x 45", "M8x45", "number", True),
+        ("zwei Wohnungen", "2 Wohnungen", "number", True),
+        ("Zwölf", "twelve", "number", True),
         ("1 234 mm", "1234 mm", "number", False),
         ("12,0", "12", "number", True),
         ("12,05", "12,06", "number", False),
@@ -399,6 +411,12 @@ def test_normalisation_merges_what_it_should_and_nothing_more(left, right, kind,
         ("1234.50 CHF", "a total of 1'234.50 CHF", "number", True),
         ("1234", "1.234 pieces", "number", False),
         ("12 m", "12 mm", "number", False),
+        ("2", "in zwei Wohnungen im 3. OG", "number", True),
+        ("zwei Wohnungen", "in zwei Wohnungen im 3. OG", "number", True),
+        ("two", "two flats", "number", True),
+        ("3", "in zwei Wohnungen", "number", False),
+        ("2", "eine Zweizimmerwohnung", "number", False),
+        ("1", "eine Wohnung", "number", False),
         ("5 MW", "5 mW", "number", False),
         ("lot-2026-0417", "(LOT-2026-0417).", "identifier", True),
         ("LOT-2026-04", "LOT-2026-0417", "identifier", False),

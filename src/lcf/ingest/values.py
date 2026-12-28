@@ -41,6 +41,16 @@ _EDGE_PUNCTUATION = ".,;:!?\"'()[]{}«»„“”‚‘’<>"
 _NUMBER_EDGES = " .,;:!?()[]{}«»„“”"
 _NUMBER_TOKEN = re.compile(r"\d+(?:[.,'’]\d+)*|(?<![\w.,'’])[.,]\d+")
 _DASHES = str.maketrans("−–", "--")
+# From two: `eine` and `one` are more often an article or a pronoun than a count.
+_NUMBER_WORDS = {
+    word: str(number)
+    for words in (
+        "zwei drei vier fünf sechs sieben acht neun zehn elf zwölf",
+        "two three four five six seven eight nine ten eleven twelve",
+    )
+    for number, word in enumerate(words.split(), start=2)
+}
+_NUMBER_WORD = re.compile(rf"\b(?:{'|'.join(_NUMBER_WORDS)})\b", re.IGNORECASE)
 _TRUE = {"true", "yes", "ja", "y", "1", "wahr"}
 _FALSE = {"false", "no", "nein", "n", "0", "falsch"}
 
@@ -119,8 +129,9 @@ def appears_in(value: object, quote: str, question_type: str = "text") -> bool:
     what they quote: a date becomes ISO, a boolean is read out of a sentence.
 
     Whole, so `12` is not in `112`, `12,05`, `-12` or `10-12`. A number may be
-    written with another decimal or thousands separator than the quote uses, and
-    either kind may be spaced differently.
+    written with another decimal or thousands separator than the quote uses, or
+    as a digit where the quote has a word (`2` for `zwei`), and either kind may be
+    spaced differently.
     """
     kind = (question_type or "text").lower()
     if kind not in ("identifier", "number"):
@@ -133,8 +144,8 @@ def appears_in(value: object, quote: str, question_type: str = "text") -> bool:
         before = r"(?<!\w)(?<!\w[-/_.])"
         after = r"(?!\w)(?![-/_.]\w)"
     else:
-        needle = plain_numbers(needle).strip(_NUMBER_EDGES)
-        haystack = plain_numbers(haystack)
+        needle = plain_numbers(_words_as_digits(needle)).strip(_NUMBER_EDGES)
+        haystack = plain_numbers(_words_as_digits(haystack))
         before = r"(?<![\w-])(?<!\w[/_'’])(?<!\d[.,])"
         # `12` is whole in `12mm`, where the unit was left off.
         after = r"(?![\d_])(?![-/.,'’]\d)" if needle[-1:].isdigit() else r"(?!\w)(?!/\w)"
@@ -168,6 +179,10 @@ def display(value: object, question_type: str = "text") -> str:
         parsed = as_date(raw)
         return parsed.isoformat() if parsed else raw
     return _SPACE.sub(" ", raw).strip()
+
+
+def _words_as_digits(text: str) -> str:
+    return _NUMBER_WORD.sub(lambda m: _NUMBER_WORDS[m.group(0).lower()], text)
 
 
 def plain_numbers(text: str) -> str:
@@ -253,6 +268,8 @@ def _number_key(raw: str) -> str:
     because `mW` is not `MW`, and so does everything else: `10-20 mm`, `M8 x 45`
     and `< 12 mm` each say more than the first number in them.
     """
+    if not re.search(r"\d", raw):
+        raw = _words_as_digits(raw)
     if not re.search(r"\d", raw):
         return ""
     plain = plain_numbers(raw).strip(_NUMBER_EDGES)
