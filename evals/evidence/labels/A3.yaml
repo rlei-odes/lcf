@@ -1,0 +1,141 @@
+# What A3's request mails say, read from the mails themselves. See A1.yaml for
+# the format. Material: synthetic case dataset of the SME-KT-ZH autoquote
+# collaboration, CC BY 4.0. Only request/ is ever shown to the extraction.
+
+case: A3
+language: de
+sources: [request/*.eml]
+
+questions:
+  - key: lead_number
+    prompt: "Wie lautet die Lead-Nummer?"
+    type: identifier
+    values:
+      - accept: ["L-2026-249"]
+        support: "Lead L-2026-249 erfasst"
+
+  - key: offer_number
+    prompt: "Welche Nummer hat die Richtofferte?"
+    type: identifier
+    values:
+      - accept: ["OF-26-0236"]
+        support: "RICHTOFFERTE OF-26-0236"
+
+  - key: policy_number
+    prompt: "Wie lautet die Policennummer der Haftpflichtversicherung?"
+    type: identifier
+    values: []
+
+  - key: house_numbers
+    prompt: "Welche Häuser an der Rütimattstrasse gehören zur Siedlung?"
+    type: identifier
+    multiple: true
+    values:
+      - accept: ["11", "Rütimattstrasse 11", "Haus 11"]
+        support: "Rütimattstrasse 11, 13 und 15"
+      - accept: ["13", "Rütimattstrasse 13", "Haus 13"]
+        support: "Rütimattstrasse 11, 13 und 15"
+      - accept: ["15", "Rütimattstrasse 15", "Haus 15"]
+        support: "Rütimattstrasse 11, 13 und 15"
+
+  - key: balconies
+    prompt: "Wie viele Balkone hat die Siedlung?"
+    type: number
+    note: "The mail and the attached estimate disagree and neither corrects the other, so a person needs to see both."
+    values:
+      - accept: ["40", "40 Balkone", "alle 40 Balkone"]
+        support: "also alle 40 Balkone"
+      - accept: ["36", "36 Balkone", "36 Balkongeländer"]
+        support: "36 Balkone (je Haus 12 im 1. bis 3. OG)"
+
+  - key: stair_fixings
+    prompt: "Wie viele Befestigungen haben die Treppenhausgeländer pro Haus?"
+    type: number
+    values:
+      - accept: ["16", "16 Befestigungen"]
+        support: "kommt auf 16 Befestigungen"
+
+  - key: accuracy
+    prompt: "Welche Genauigkeit hat die Richtofferte?"
+    type: number
+    values:
+      - accept: ["±25 %", "±25%", "25 %", "25%", "25", "±25"]
+        support: "eine Genauigkeit von ±25 %"
+
+  - key: total_incl_vat
+    prompt: "Wie hoch ist das Total inkl. MWST der Richtofferte?"
+    type: number
+    values:
+      - accept: ["CHF 6'778.70", "6'778.70 CHF", "6'778.70", "rund CHF 6'778.70", "ca. CHF 6'778.70", "rund 6'778.70 CHF", "6778.70", "CHF 6778.70", "6778.70 CHF"]
+        support: "Total inkl. MWST 6'778.70"
+
+  - key: hourly_rates
+    prompt: "Welche Stundenansätze gelten?"
+    type: number
+    multiple: true
+    values:
+      - accept: ["CHF 185", "185 CHF", "185", "rund CHF 185", "ca. CHF 185", "rund 185 CHF", "CHF 185 pro Stunde", "185 CHF pro Stunde", "CHF 185/h"]
+        support: "CHF 185"
+      - accept: ["CHF 155", "155 CHF", "155", "rund CHF 155", "ca. CHF 155", "rund 155 CHF", "CHF 155 pro Stunde", "155 CHF pro Stunde", "CHF 155/h"]
+        support: "CHF 155"
+      - accept: ["CHF 125", "125 CHF", "125", "rund CHF 125", "ca. CHF 125", "rund 125 CHF", "CHF 125 pro Stunde", "125 CHF pro Stunde", "CHF 125/h"]
+        support: "CHF 125"
+
+  - key: build_year
+    prompt: "In welchem Jahr wurden die Häuser gebaut?"
+    type: number
+    values:
+      - accept: ["1968"]
+        support: "der drei Häuser von 1968"
+
+  - key: railing_height
+    prompt: "Wie hoch sind die Balkongeländer?"
+    type: number
+    values: []
+
+  - key: valid_until
+    prompt: "Bis wann ist die Richtofferte gültig?"
+    type: date
+    values:
+      - accept: ["2027-01-01"]
+        support: "Gültigkeit 3 Monate, bis 01.01.2027"
+
+  - key: presentation
+    prompt: "Wann soll der Bericht dem Vorstand vorgestellt werden?"
+    type: date
+    values:
+      - accept: ["2027-01-19"]
+        support: "an der Vorstandssitzung vom 19. Januar 2027"
+
+  - key: earliest_survey
+    prompt: "Ab wann sind Termine für die Aufnahme möglich?"
+    type: date
+    note: "The year follows from the date of the mail."
+    values:
+      - accept: ["2026-11-09"]
+        support: "Termine sind ab dem 9. November möglich"
+
+  - key: repair_date
+    prompt: "Wann wurde das Geländer an der Rütimattstrasse 13 repariert?"
+    type: date
+    note: "The year follows from the date of the mail."
+    values:
+      - accept: ["2026-10-06"]
+        support: "hat Ihr Monteur am 6. Oktober repariert"
+
+  - key: stairwells
+    prompt: "Sollen die Treppenhäuser geprüft werden?"
+    type: boolean
+    values:
+      - accept: ["true"]
+        support: "also alle 40 Balkone und auch die Treppenhäuser"
+      - accept: ["false"]
+        status: superseded
+        support: "Die Treppenhäuser sind wie vereinbart nicht enthalten"
+
+  - key: signatory
+    prompt: "Wer unterschreibt den Auftrag?"
+    type: text
+    values:
+      - contains: [["gwerder"], ["präsident"]]
+        support: "Den Auftrag unterschreibe ich als Präsident"

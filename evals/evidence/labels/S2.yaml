@@ -1,0 +1,117 @@
+# What S2's request mails say, read from the mails themselves. See A1.yaml for
+# the format. Material: synthetic case dataset of the SME-KT-ZH autoquote
+# collaboration, CC BY 4.0. Only request/ is ever shown to the extraction.
+
+case: S2
+language: de
+sources: [request/*.eml]
+
+questions:
+  - key: parcel
+    prompt: "Wie lautet die Parzellennummer?"
+    type: identifier
+    values:
+      - accept: ["1187", "Parzelle 1187"]
+        support: "Situationsplan Parzelle 1187"
+
+  - key: snow_norm
+    prompt: "Nach welcher Norm soll die Schneelast gerechnet werden?"
+    type: identifier
+    values:
+      - accept: ["SIA 261"]
+        support: "die Schneelast nach SIA 261"
+
+  - key: colour
+    prompt: "Welche Farbe soll der Carport haben?"
+    type: identifier
+    values:
+      - accept: ["DB 703"]
+        support: "Farbe DB 703"
+
+  - key: phone
+    prompt: "Wie lautet die Telefonnummer von Herrn Schnüriger?"
+    type: identifier
+    values:
+      - accept: ["079 000 64 21"]
+        support: "079 000 64 21"
+
+  - key: width
+    prompt: "Wie breit soll der Carport werden?"
+    type: number
+    values:
+      - accept: ["6.30 m", "6.30"]
+        support: "nur noch 6.30 m Breite"
+      - accept: ["6.50 m", "6.50"]
+        status: superseded
+        support: "Breite 6.50 m"
+
+  - key: depth
+    prompt: "Wie tief soll der Carport werden?"
+    type: number
+    values:
+      - accept: ["5.00 m", "5.00"]
+        support: "Die Tiefe bleibt bei 5.00 m"
+
+  - key: altitude
+    prompt: "Auf welcher Höhe über Meer liegt das Grundstück?"
+    type: number
+    values:
+      - accept: ["1'043.2", "1'043.2 m", "1'043.2 m ü. M."]
+        support: "1'043.2"
+      - accept: ["800 m", "ca. 800 m", "800"]
+        status: superseded
+        support: "Wir sind hier auf ca. 800 m"
+
+  - key: vehicle_height
+    prompt: "Wie hoch ist das Fahrzeug?"
+    type: number
+    values:
+      - accept: ["2.25 m", "2.25"]
+        support: "zusammen 2.25 m hoch"
+
+  - key: foundation_count
+    prompt: "Wie viele Fundamente braucht es?"
+    type: number
+    note: "The customer asks this; nobody answers."
+    values: []
+
+  - key: budget
+    prompt: "Welches Budget hat der Kunde?"
+    type: number
+    values: []
+
+  - key: print_date
+    prompt: "Wann wurde der Situationsplan ausgedruckt?"
+    type: date
+    values:
+      - accept: ["2026-09-14"]
+        support: "Ausdruck 14.09.2026"
+
+  - key: foundations
+    prompt: "Soll Fronalp die Fundamente machen?"
+    type: boolean
+    values:
+      - accept: ["true"]
+        support: "Die Fundamente sollen bitte auch von Ihnen gemacht werden"
+
+  - key: application_filed
+    prompt: "Ist das Baugesuch schon eingereicht?"
+    type: boolean
+    values:
+      - accept: ["false"]
+        support: "Das Baugesuch möchten wir einreichen, sobald"
+
+  - key: gutter
+    prompt: "Ist eine Dachrinne gewünscht?"
+    type: boolean
+    values:
+      - accept: ["true"]
+        support: "Dachrinne mit Fallrohr"
+
+  - key: side_wall
+    prompt: "Auf welcher Seite soll die Seitenwand stehen?"
+    type: choice
+    options: ["Nordseite", "Ostseite", "Südseite", "Westseite"]
+    values:
+      - accept: ["Westseite"]
+        support: "Seitenwand mit Lärchenlatten auf der Westseite"

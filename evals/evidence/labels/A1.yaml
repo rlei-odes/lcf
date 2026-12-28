@@ -1,0 +1,154 @@
+# What A1's request mails say, read from the mails themselves.
+#
+# Material: the synthetic case dataset of the SME-KT-ZH autoquote collaboration,
+# CC BY 4.0. Only request/ is ever shown to the extraction.
+#
+# values      each with every spelling that counts (`accept`), or for free text
+#             words that must all be in it (`contains`, one list per alternative)
+#   status    current, or superseded: said once and corrected in a later mail
+#   support   words in the material that carry it
+#   readable  false where only a scan carries it, so a default install cannot
+# values: []  the mails do not say; any value offered is wrong
+
+case: A1
+language: de
+sources: [request/*.eml]
+
+questions:
+  - key: lead_number
+    prompt: Wie lautet die Lead-Nummer?
+    type: identifier
+    values:
+      - accept: [L-2026-161]
+        support: Lead L-2026-161 im KC erfasst
+
+  - key: contact_phone
+    prompt: Wie lautet die Telefonnummer von Herrn Gisler?
+    type: identifier
+    values:
+      - accept: ["+41 76 000 62 64"]
+        support: Herr Gisler bittet um Rückruf, +41 76 000 62 64
+
+  - key: roof_area
+    prompt: Wie gross ist die gesamte Dachfläche?
+    type: number
+    note: >
+      The plan's dimensions come to 640 m2. Nothing readable says so, and no
+      source states the figure, so the customer's estimate is the right answer.
+    values:
+      - accept: [500 m2, 500 m², ca. 500 m2, ca. 500 m², "500"]
+        support: Die Dachfläche beträgt total ca. 500 m2
+
+  - key: roof_dimensions
+    prompt: Welche Masse hat das Dach eines Hauses laut Plan?
+    type: number
+    multiple: true
+    values:
+      - accept: ["16.00", 16.00 m, 16 m]
+        support: "16.00"
+        readable: false
+      - accept: ["20.00", 20.00 m, 20 m]
+        support: "20.00"
+        readable: false
+
+  - key: build_year
+    prompt: Welches Baujahr haben die Häuser?
+    type: number
+    values:
+      - accept: ["1974"]
+        support: in Steinen (Baujahr 1974)
+
+  - key: flats_affected
+    prompt: In wie vielen Wohnungen ist Wasser eingetreten?
+    type: number
+    note: The mail writes the number as a word.
+    values:
+      - accept: ["2", 2 Wohnungen, zwei, zwei Wohnungen]
+        support: in zwei Wohnungen im 3. OG von Haus 4
+
+  - key: lab_duration
+    prompt: Wie lange braucht das Labor?
+    type: number
+    values:
+      - accept: [5 Arbeitstage, rund 5 Arbeitstage, "5"]
+        support: Das Labor braucht rund 5 Arbeitstage
+
+  - key: board_meeting
+    prompt: Wann ist die nächste Sitzung des Stiftungsrats?
+    type: date
+    note: The year is not in the sentence; it follows from the date of the mail.
+    values:
+      - accept: ["2026-09-04"]
+        support: vor der nächsten Sitzung des Stiftungsrats am 4. September
+
+  - key: thermography
+    prompt: Soll eine Thermografie gemacht werden?
+    type: boolean
+    values:
+      - accept: ["false"]
+        support: Ohne Thermografie ist in Ordnung
+      - accept: ["true"]
+        status: superseded
+        support: eine Zustandsaufnahme mit Thermografie
+
+  - key: tender_support
+    prompt: Soll die Begleitung der Ausschreibung offeriert werden?
+    type: boolean
+    values:
+      - accept: ["false"]
+        support: Die Ausschreibung machen wir selber
+      - accept: ["true"]
+        status: superseded
+        support: bei der Ausschreibung der Bauarbeiten begleiten könnten
+
+  - key: pv_form
+    prompt: Wie soll die PV-Vorbereitung offeriert werden?
+    type: choice
+    options: [fest in der Offerte, als Option, gar nicht]
+    values:
+      - accept: [als Option]
+        support: Die PV-Vorbereitung bitte nur als Option
+      - accept: [fest in der Offerte]
+        status: superseded
+        support: drei Varianten mit Kosten sehen
+
+  - key: variants
+    prompt: Welche Varianten möchte der Stiftungsrat sehen?
+    type: text
+    multiple: true
+    values:
+      - contains: [[reparatur]]
+        support: Reparatur der schadhaften Stellen
+      - contains: [[gesamtsanierung]]
+        support: Gesamtsanierung mit Wärmedämmung nach heutigem Standard
+      - contains: [[photovoltaik], [pv]]
+        support: wie 2, aber vorbereitet für eine Photovoltaikanlage
+
+  - key: pollutants
+    prompt: Auf welche Schadstoffe werden die Proben untersucht?
+    type: text
+    multiple: true
+    values:
+      - contains: [[asbest]]
+        support: auf Asbest, PCB und PAK (Teer) untersuchen lassen
+      - contains: [[pcb]]
+        support: auf Asbest, PCB und PAK (Teer) untersuchen lassen
+      - contains: [[pak], [teer]]
+        support: auf Asbest, PCB und PAK (Teer) untersuchen lassen
+
+  - key: budget_amount
+    prompt: Welchen Betrag hat der Stiftungsrat als Budget festgelegt?
+    type: number
+    note: "\"Budget 2027\" names a year, not an amount."
+    values: []
+
+  - key: parcel_number
+    prompt: Wie lautet die Parzellennummer?
+    type: identifier
+    values: []
+
+  - key: works_start
+    prompt: Wann sollen die Bauarbeiten beginnen?
+    type: date
+    note: The mails ask when the survey can start, not the building work.
+    values: []

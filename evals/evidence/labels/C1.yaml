@@ -1,0 +1,153 @@
+# What C1's request mails say, read from the mails themselves. See A1.yaml for
+# the format. Material: synthetic case dataset of the SME-KT-ZH autoquote
+# collaboration, CC BY 4.0. Only request/ is ever shown to the extraction.
+
+case: C1
+language: de
+sources: [request/*.eml]
+
+questions:
+  - key: lead_number
+    prompt: "Wie lautet die Lead-Nummer?"
+    type: identifier
+    values:
+      - accept: ["L-2026-158"]
+        support: "Lead L-2026-158 im KC erfasst"
+
+  - key: contact_number
+    prompt: "Unter welcher KC-Nummer ist die STWEG erfasst?"
+    type: identifier
+    values:
+      - accept: ["KC-21005"]
+        support: "Habe die STWEG im KC neu erfasst (KC-21005)"
+
+  - key: overflow_norm
+    prompt: "Welche Norm gilt für die Notüberläufe?"
+    type: identifier
+    values:
+      - accept: ["SIA 271"]
+        support: "Notüberläufe nach heutiger Norm (SIA 271)"
+
+  - key: land_register
+    prompt: "Wie lautet die Grundbuchnummer?"
+    type: identifier
+    values: []
+
+  - key: terrace_area
+    prompt: "Wie gross ist die Terrasse?"
+    type: number
+    values:
+      - accept: ["93 m2", "93 m²", "ca. 93 m2", "ca. 93 m²", "93", "ca. 93 m2 inkl. Sitzplatz Ost"]
+        support: "nach Plan ca. 93 m2 inkl. Sitzplatz Ost"
+      - accept: ["70 m2", "70 m²", "ca. 70 m2", "ca. 70 m²", "70", "die 70 m2"]
+        status: superseded
+        support: "Die Terrasse hat ca. 70 m2"
+
+  - key: budget
+    prompt: "Welches Budget hat der Ausschuss?"
+    type: number
+    values:
+      - accept: ["CHF 70'000", "70'000 CHF", "70'000", "rund CHF 70'000", "ca. CHF 70'000", "rund 70'000 CHF"]
+        support: "einem Budget von rund CHF 70'000"
+
+  - key: estimate
+    prompt: "Auf welchen Betrag schätzt Fronalp die Kosten?"
+    type: number
+    values:
+      - accept: ["CHF 70'000 bis 85'000", "70'000 bis 85'000", "CHF 70'000 bis CHF 85'000", "70'000 bis 85'000 CHF", "CHF 70'000 - 85'000", "CHF 70'000-85'000"]
+        support: "CHF 70'000 bis 85'000"
+
+  - key: window_doors
+    prompt: "Wie viele Fenstertüren sind anzuschliessen?"
+    type: number
+    values:
+      - accept: ["5", "5 Fenstertüren"]
+        support: "5 Fenstertüren (3 Wohnen, 2 Zimmer) sind anzuschliessen"
+
+  - key: drains
+    prompt: "Wie viele Dachabläufe sind vorhanden?"
+    type: number
+    values:
+      - accept: ["2", "2 bestehende Dachabläufe", "2 Dachabläufe"]
+        support: "2 bestehende Dachabläufe"
+
+  - key: added_height
+    prompt: "Um wie viel wird der neue Aufbau höher?"
+    type: number
+    values:
+      - accept: ["12 cm", "rund 12 cm", "ca. 12 cm", "12"]
+        support: "Der neue Aufbau wird rund 12 cm höher"
+
+  - key: crane_hours
+    prompt: "Mit wie vielen Kranstunden rechnet Fronalp?"
+    type: number
+    values:
+      - accept: ["16 Stunden", "ca. 16 Stunden", "16"]
+        support: "ca. 16 Stunden in 3 Einsätzen"
+
+  - key: insulation
+    prompt: "Wie dick ist die bestehende Wärmedämmung?"
+    type: number
+    values: []
+
+  - key: offer_deadline
+    prompt: "Bis wann braucht die Verwaltung die Offerte?"
+    type: date
+    values:
+      - accept: ["2026-07-08"]
+        support: "Ihre Offerte bis spätestens 8. Juli 2026"
+
+  - key: owners_meeting
+    prompt: "Wann ist die Eigentümerversammlung?"
+    type: date
+    values:
+      - accept: ["2026-08-27"]
+        support: "Die Eigentümerversammlung findet am 27. August 2026 statt"
+
+  - key: owner_back
+    prompt: "Bis wann ist Herr Reding im Ausland?"
+    type: date
+    note: "The year follows from the date of the note."
+    values:
+      - accept: ["2026-07-20"]
+        support: "Herr Reding ist bis 20.07. im Ausland"
+
+  - key: site_visit
+    prompt: "Ist eine Besichtigung vor der Offerte möglich?"
+    type: boolean
+    values:
+      - accept: ["false"]
+        support: "eine Besichtigung vor der Offerte ist deshalb nicht möglich"
+
+  - key: slabs
+    prompt: "Was geschieht in der Grundofferte mit den Steinplatten?"
+    type: choice
+    options: ["wiederverwenden", "neue Platten", "entsorgen ohne Ersatz"]
+    values:
+      - accept: ["wiederverwenden"]
+        support: "Grundofferte mit Wiederverwendung der bestehenden Platten"
+
+  - key: edge_material
+    prompt: "Aus welchem Material ist der Dachrand?"
+    type: text
+    values:
+      - contains: [["kupfer"]]
+        support: "Dachrand Kupfer"
+
+  - key: participants
+    prompt: "Wer nahm an der Besprechung teil?"
+    type: text
+    multiple: true
+    values:
+      - contains: [["betschart"]]
+        support: "Herr R. Betschart"
+      - contains: [["reding"]]
+        support: "Herr Th. Reding"
+      - contains: [["kälin"]]
+        support: "Frau C. Kälin"
+
+  - key: competitors
+    prompt: "Welche anderen Firmen offerieren?"
+    type: text
+    note: "Two further offers are mentioned, no names."
+    values: []

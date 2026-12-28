@@ -1,0 +1,79 @@
+# What C2's request mails say, read from the mails themselves. See A1.yaml for
+# the format. Material: synthetic case dataset of the SME-KT-ZH autoquote
+# collaboration, CC BY 4.0. Only request/ is ever shown to the extraction.
+
+case: C2
+language: de
+sources: [request/*.eml]
+
+questions:
+  - key: lead_number
+    prompt: "Wie lautet die Lead-Nummer?"
+    type: identifier
+    values:
+      - accept: ["L-2026-224"]
+        support: "Lead L-2026-224 erfasst"
+
+  - key: contact_number
+    prompt: "Wie lautet die KC-Nummer des Kunden?"
+    type: identifier
+    values:
+      - accept: ["KC-21036"]
+        support: "Kontakt KC-21036"
+
+  - key: phone
+    prompt: "Wie lautet die Telefonnummer von Herrn Rickenbacher?"
+    type: identifier
+    values:
+      - accept: ["079 000 58 14"]
+        support: "079 000 58 14"
+
+  - key: height
+    prompt: "Wie hoch liegt der Balkon?"
+    type: number
+    values:
+      - accept: ["2.60 m", "ca. 2.60 m", "2.60"]
+        support: "laut den alten Plänen ca. 2.60 m"
+
+  - key: space
+    prompt: "Wie viel Platz ist an der Hauswand?"
+    type: number
+    values:
+      - accept: ["4.50 m", "ca. 4.50 m", "4.50"]
+        support: "an der Hauswand haben wir ca. 4.50 m"
+
+  - key: tiles_height
+    prompt: "Um wie viel wird der Balkon durch die neuen Platten höher?"
+    type: number
+    values:
+      - accept: ["4 cm", "total 4 cm", "4"]
+        support: "total 4 cm mehr Höhe"
+
+  - key: stair_width
+    prompt: "Wie breit soll die Treppe sein?"
+    type: number
+    values: []
+
+  - key: budget
+    prompt: "Welches Budget hat der Kunde?"
+    type: number
+    values: []
+
+  - key: start
+    prompt: "Wann soll die Treppe montiert werden?"
+    type: date
+    values: []
+
+  - key: gate
+    prompt: "Wird ein Türchen im Balkongeländer gewünscht?"
+    type: boolean
+    values:
+      - accept: ["true"]
+        support: "im Balkongeländer oben ein Türchen machen"
+
+  - key: colour
+    prompt: "Welche Farbe soll die Treppe haben?"
+    type: text
+    values:
+      - contains: [["anthrazit"]]
+        support: "Die Treppe sollte anthrazit sein"

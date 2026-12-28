@@ -1,0 +1,97 @@
+# What S1's request mails say, read from the mails themselves. See A1.yaml for
+# the format. Material: synthetic case dataset of the SME-KT-ZH autoquote
+# collaboration, CC BY 4.0. Only request/ is ever shown to the extraction.
+
+case: S1
+language: de
+sources: [request/*.eml]
+
+questions:
+  - key: lead_number
+    prompt: "Wie lautet die Lead-Nummer?"
+    type: identifier
+    values:
+      - accept: ["L-2026-152"]
+        support: "Lead L-2026-152 im KC erfasst"
+
+  - key: contact_number
+    prompt: "Wie lautet die KC-Nummer des Kontakts?"
+    type: identifier
+    values:
+      - accept: ["KC-20035"]
+        support: "bekannter Kontakt (KC-20035, D-10157)"
+
+  - key: colour
+    prompt: "Welche Farbe ist gewünscht?"
+    type: identifier
+    values:
+      - accept: ["RAL 7016", "RAL 7016 Feinstruktur", "RAL 7016 Feinstruktur (Standard)"]
+        support: "Farbe: RAL 7016 Feinstruktur"
+
+  - key: phone
+    prompt: "Wie lautet die Telefonnummer von Herrn Bucher?"
+    type: identifier
+    values:
+      - accept: ["+41 79 000 19 33"]
+        support: "Telefon: +41 79 000 19 33"
+
+  - key: earlier_offer
+    prompt: "Welche Nummer hatte die frühere Offerte?"
+    type: identifier
+    values: []
+
+  - key: bikes
+    prompt: "Für wie viele Velos ist der Unterstand?"
+    type: number
+    values:
+      - accept: ["20", "20 Velos"]
+        support: "Anzahl Velos: 20"
+
+  - key: length
+    prompt: "Welche Länge ist verfügbar?"
+    type: number
+    values:
+      - accept: ["11.0 m", "11 m", "11.0"]
+        support: "Verfügbare Länge: 11.0 m"
+
+  - key: power_distance
+    prompt: "Wie weit ist der Elektroanschluss vom Standort entfernt?"
+    type: number
+    values:
+      - accept: ["8 m", "ca. 8 m", "8"]
+        support: "ca. 8 m vom Standort"
+
+  - key: discount
+    prompt: "Wie viel Prozent Rabatt wurde zugesagt?"
+    type: number
+    note: "The customer only asks whether there is one."
+    values: []
+
+  - key: application_date
+    prompt: "Wann wurde das Baugesuch eingereicht?"
+    type: date
+    values:
+      - accept: ["2026-04-28"]
+        support: "eingereicht am 28.04.2026"
+
+  - key: lighting
+    prompt: "Ist eine Beleuchtung gewünscht?"
+    type: boolean
+    values:
+      - accept: ["true"]
+        support: "Beleuchtung: ja"
+
+  - key: ground
+    prompt: "Auf welchem Untergrund steht der Unterstand?"
+    type: choice
+    options: ["Asphalt", "Beton", "Kies", "Rasen"]
+    values:
+      - accept: ["Asphalt"]
+        support: "Untergrund: Asphalt, eben"
+
+  - key: back_wall
+    prompt: "Woraus soll die Rückwand sein?"
+    type: text
+    values:
+      - contains: [["lochblech"]]
+        support: "Rückwand: Lochblech"
