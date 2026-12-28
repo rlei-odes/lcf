@@ -448,7 +448,7 @@ async def test_a_call_that_failed_is_counted_as_failed(batches, monkeypatch):
 
 
 async def test_a_run_records_the_calls_it_made_not_the_ones_it_planned(batches, monkeypatch):
-    """A repeat of a passage already read is not read again to use up the plan."""
+    """A repeat of a passage is neither planned for nor read."""
     async with session() as s:
         await evidence.add_paste(s, batches, "Nothing here concerns that.")
         again = await evidence.add_paste(s, batches, "Quoted in the next mail.")
@@ -462,7 +462,8 @@ async def test_a_run_records_the_calls_it_made_not_the_ones_it_planned(batches, 
         planned = (await extraction.plan(s, batches)).calls
     outcome = await extraction.run(batches)
 
-    assert (planned, outcome["calls"]) == (3, 2)
+    assert (planned, outcome["calls"]) == (2, 2)
+    assert outcome["questions"][0]["steps"][0]["repeats"] == 1
     async with session() as s:
         assert (await extraction.runs_of(s, batches))[0].calls == 2
     _reconciles(outcome)
@@ -502,6 +503,29 @@ async def test_a_mail_is_shown_with_the_day_it_was_sent_and_its_attachment_is_no
     assert heads["Die Sitzung ist am 4. September."].endswith(", sent Friday 2026-06-05.")
     assert heads["Wann ist die Sitzung?"].endswith(", sent Wednesday 2026-06-03.")
     assert "sent" not in heads["Plan von der Sitzung"]
+
+
+async def test_a_repeated_passage_is_read_once_and_still_listed_in_every_place(
+    batches, monkeypatch
+):
+    async with session() as s:
+        for n, sent in enumerate(("2026-06-01", "2026-06-01T09:00:00+02:00", "2026-07-01")):
+            again = await evidence.add_paste(s, batches, f"Placeholder {n}")
+            for chunk in await evidence.chunks_of(s, again.id):
+                chunk.text = "The bore is 12 mm."
+                chunk.meta = {"sender": "a@example.ch", "sent_at": sent}
+    seen = []
+    _model(monkeypatch, ("12 mm", "The bore is 12 mm"), schemas=seen)
+    await _question(batches, "Bore?", "number", Command(kind="ask", ask="bore"))
+    outcome = await extraction.run(batches)
+
+    # The other passage, the statement of June, and the same words sent in July.
+    assert outcome["calls"] == 3
+    _reconciles(outcome)
+    async with session() as s:
+        (entry,) = await extraction.review(s, batches)
+    (row,) = entry.groups[0].rows
+    assert row.places == 3
 
 
 async def test_room_left_goes_to_passages_that_share_no_word(batches, monkeypatch):

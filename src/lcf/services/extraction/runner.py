@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from loguru import logger
@@ -22,6 +22,7 @@ from lcf.services.extraction.plan import (
     QuestionPlan,
     Scoped,
     Step,
+    _distinct,
     _hits,
     _plan_step,
     _ranked,
@@ -47,6 +48,8 @@ class Found:
     found_by: str
     where: str
     kind: str = "text"
+    # The other places the same passage stands, which were not read again.
+    also: list[Scoped] = field(default_factory=list)
 
 
 @jobs.handler("extract")
@@ -119,8 +122,6 @@ async def run(case_id: UUID, progress=None) -> dict:
         plans[step_out.question_id].steps.append(step_out.step)
         errors.extend(problems)
 
-    # What was asked, not what was planned: a passage repeating one already read
-    # is not read again to use up the plan.
     calls = sum(plan.calls for plan in plans.values())
 
     async with db_session() as s:
@@ -233,12 +234,14 @@ async def _run_asked(
         among = list(range(len(scoped)))
         query = asked_text
 
+    distinct = _distinct(scoped, among)
+    step.repeats = len(among) - len(distinct)
     chosen = _ranked(query, scoped, among, top_k) if among else []
     step.asked = len(chosen)
     step.arbitrary = bool(chosen) and all(entry.arbitrary for entry in chosen)
     if command.kind == "keyword_ask":
         read = {entry.index for entry in chosen}
-        unread = [i for i in among if i not in read][:MAX_UNREAD_LISTED]
+        unread = [i for i in distinct if i not in read][:MAX_UNREAD_LISTED]
         step.passages.extend(
             {"chunk": str(scoped[i].chunk.id), "rank": None, "outcome": "not_read"} for i in unread
         )
@@ -347,6 +350,7 @@ async def _run_asked(
                 found_by=found_by,
                 where=item.where,
                 kind=item.file_kind,
+                also=[scoped[i] for i in distinct[entry.index]],
             )
             for one_answer in kept
         )
@@ -410,13 +414,15 @@ async def _store_candidates(
             occurrences = []
             seen_places: set[tuple[UUID, str, str]] = set()
             for e in entries:
-                place = (e.source_id, e.where, e.quote)
-                if place in seen_places:
-                    continue
-                seen_places.add(place)
-                occurrences.append(
-                    {"where": e.where, "quote": e.quote, "tier": e.tier, "kind": e.kind}
-                )
+                places = [(e.source_id, e.where, e.kind)]
+                places += [(twin.source.id, twin.where, twin.file_kind) for twin in e.also]
+                for source_id, where, kind in places:
+                    if (source_id, where, e.quote) in seen_places:
+                        continue
+                    seen_places.add((source_id, where, e.quote))
+                    occurrences.append(
+                        {"where": where, "quote": e.quote, "tier": e.tier, "kind": kind}
+                    )
 
             existing = decided.get(norm)
             if existing is not None and existing.status in ("accepted", "dismissed"):
@@ -476,6 +482,7 @@ def _question_stats(entry: QuestionPlan | None, question: EvidenceQuestion, grou
                 "describe": s.describe,
                 "scanned": s.scanned,
                 "hit": s.hit,
+                "repeats": s.repeats,
                 "asked": s.asked,
                 "answered": s.answered,
                 "not_stated": s.not_stated,

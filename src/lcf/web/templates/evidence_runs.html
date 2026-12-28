@@ -60,6 +60,7 @@
                 {{ s['scanned'] }} ranked → {{ s['asked'] }} asked → {% if s.get('answered') is not none %}{{ s['answered'] }} answered → {% endif %}{{ count(s['found'], 'value') }} found
               {%- endif -%}
               {%- if s['ranked_not_asked'] %} · {{ s['ranked_not_asked'] }} matched but not asked{% endif -%}
+              {%- if s.get('repeats') %} · {{ count(s['repeats'], 'repeat') }} not read again{% endif -%}
               {%- if s.get('full') %}
               <br><span class="s-stale">{{ count(s['full'], 'passage') }} gave as many answers as
                 one call may; there may be more in it</span>

@@ -299,6 +299,18 @@ def test_a_heading_opens_a_chunk_rather_than_ending_one():
     assert "3. Messergebnisse" in measured.path
 
 
+def test_a_heading_stays_with_what_stands_under_it():
+    _, chunks = _chunks(
+        "# Notiz\n\n## 1. Lage\n\n## 2. Fläche\n\nCa. 93 m2.\n\nNach Plan.\n\n# Ende\n"
+    )
+    # A section with nothing in it does not lend its heading to the next one.
+    assert [c.text for c in chunks] == [
+        "# Notiz\n\n## 1. Lage",
+        "## 2. Fläche\n\nCa. 93 m2.\n\nNach Plan.",
+        "# Ende",
+    ]
+
+
 def test_a_page_boundary_breaks_a_chunk():
     parsed = pdf.parse(
         fixtures.pdf(

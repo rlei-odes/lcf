@@ -245,7 +245,8 @@ Chunking is structural first and budgeted second:
 1. **Split into units** the parser already knows: a heading, a paragraph, a list, one table row, a
    page boundary, one message of a mail thread.
 2. **Pack adjacent units** into a chunk up to `LCF_INGEST_CHUNK_CHARS` (default 1800), never
-   splitting a unit unless the unit alone exceeds the budget.
+   splitting a unit unless the unit alone exceeds the budget. A heading opens a chunk and stays with
+   what stands under it.
 3. **Overlap by one unit** when a pack begins mid-section, so a fact sitting across a boundary is in
    some chunk whole. Duplicates are what [§6.5](#65-one-card-per-distinct-value) collapses, which is
    what makes overlap cheap.
@@ -509,9 +510,12 @@ be the actual error.
 **Room left is used.** Where fewer passages share a word with the question than
 `LCF_EXTRACT_TOP_K` allows, the rest of the allowance goes to passages that share none, in document
 order. The number answering *"how high is it above sea level?"* may stand in a table that says only
-`1'043.2`. A candidate found this way says so in its provenance line. A passage repeating one already
-being read is left out, because a quoted thread carries the same mail many times; the calls made can
-therefore be fewer than the plan showed, never more.
+`1'043.2`. A candidate found this way says so in its provenance line.
+
+**A repeated passage is read once.** A thread quotes the same mail in every reply, and each copy would
+take the place of a passage nobody has read. Two passages are the same when the words, the sender and
+the day agree; the same words sent on another day are another statement. The plan counts each once,
+and a candidate lists every place its passage stands.
 
 **A mail's passage is shown with the day it was sent**, weekday included, as each reply in a thread
 has its own. That day is what *"am 4. September"* and *"letzten Donnerstag"* are reckoned from. Today's

@@ -84,6 +84,28 @@ class Scoped:
             return self.where
         return f"{self.where}, sent {_WEEKDAYS[sent.weekday()]} {sent.date().isoformat()}"
 
+    @property
+    def statement(self) -> tuple[str, str, str]:
+        """What makes two passages the same one: the words, who sent them, and when.
+
+        A thread quotes the same mail in every reply. The same words sent on
+        another day are another statement: "Friday suits us" is not one date.
+        """
+        meta = self.chunk.meta or {}
+        return self.chunk.text, str(meta.get("sender")), str(meta.get("sent_at"))[:10]
+
+
+def _distinct(scoped: list[Scoped], among: list[int]) -> dict[int, list[int]]:
+    """The first of each statement, in order, with the repeats of it."""
+    first: dict[tuple[str, str, str], int] = {}
+    out: dict[int, list[int]] = {}
+    for index in among:
+        kept = first.setdefault(scoped[index].statement, index)
+        out.setdefault(kept, [])
+        if kept != index:
+            out[kept].append(index)
+    return out
+
 
 @dataclass
 class Step:
@@ -93,6 +115,8 @@ class Step:
     describe: str
     scanned: int = 0
     hit: int = 0
+    # Hits that repeat another, and so are not read again.
+    repeats: int = 0
     # Calls. Each passage asked is one: asked = answered + not_stated + failed.
     asked: int = 0
     answered: int = 0
@@ -122,7 +146,7 @@ class Step:
 
     @property
     def ranked_not_asked(self) -> int:
-        return max(self.hit - self.asked, 0)
+        return max(self.hit - self.repeats - self.asked, 0)
 
 
 @dataclass
@@ -207,13 +231,13 @@ def _plan_step(command: Command, scoped: list[Scoped]) -> Step:
         return step
 
     if command.kind == "keyword_ask":
-        hits = _hits(command.keywords, scoped)
-        step.hit = len(hits)
-        step.asked = min(len(hits), top_k)
-        return step
-
-    step.hit = len(scoped)
-    step.asked = min(len(scoped), top_k)
+        among = [h.index for h in _hits(command.keywords, scoped)]
+    else:
+        among = list(range(len(scoped)))
+    distinct = _distinct(scoped, among)
+    step.hit = len(among)
+    step.repeats = len(among) - len(distinct)
+    step.asked = min(len(distinct), top_k)
     return step
 
 
@@ -244,11 +268,15 @@ def _ranked(
 ) -> list[retrieval.Ranked]:
     """Rank a subset of the case's chunks, per language, then merge.
 
+    Each statement once: repeats of a quoted mail would otherwise take the places
+    of passages nobody has read.
+
     Scores from two language indexes are not strictly comparable, which matters
     far less than it sounds: the ordering decides which handful of chunks a model
     reads, and a mixed-language case is better served by the best few of each
     than by one index that stems half its corpus wrongly.
     """
+    among = list(_distinct(scoped, among))
     merged: list[retrieval.Ranked] = []
     groups: dict[str, list[int]] = {}
     for index in among:
@@ -273,15 +301,10 @@ def _ranked(
     merged = merged[:top_k]
 
     # Room left is used, in document order: the number that answers "how high is
-    # it" may stand in a table sharing no word with the question. Not on a text
-    # already being read, since a quoted thread repeats the same mail many times.
-    texts_read = {scoped[r.index].chunk.text for r in merged}
-    for index in among:
-        if len(merged) >= top_k:
-            break
-        if (text := scoped[index].chunk.text) not in texts_read:
-            texts_read.add(text)
-            merged.append(retrieval.Ranked(index=index, score=0.0, rank=0, spare=True))
+    # it" may stand in a table sharing no word with the question.
+    chosen = {r.index for r in merged}
+    spare = [i for i in among if i not in chosen][: top_k - len(merged)]
+    merged += [retrieval.Ranked(index=i, score=0.0, rank=0, spare=True) for i in spare]
     return [replace(r, rank=position) for position, r in enumerate(merged, start=1)]
 
 

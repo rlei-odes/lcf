@@ -197,11 +197,13 @@ def _breaks(current: list[Piece], piece: Piece, budget: int) -> bool:
 
     Structural reasons first and absolutely: a heading opens a new chunk because
     it describes what follows, a new page or a new author is a new place, and a
-    change of heading trail means the subject changed. Only then does length
+    change of heading trail means the subject changed. What stands directly under
+    a heading, a subheading included, stays with it. Only then does length
     decide.
     """
     previous = current[-1]
-    if piece.kind == "heading":
+    under = previous.kind == "heading" and piece.path[:-1] == previous.path and bool(piece.path)
+    if piece.kind == "heading" and not under:
         return True
     if previous.page is not None and piece.page is not None and piece.page != previous.page:
         return True
@@ -210,7 +212,7 @@ def _breaks(current: list[Piece], piece: Piece, budget: int) -> bool:
             return True
         if piece.meta.get("separator") != previous.meta.get("separator"):
             return True
-    if piece.path != previous.path:
+    if piece.path != previous.path and not under:
         return True
     return piece.char_to - current[0].char_from > budget
 
@@ -246,7 +248,7 @@ def _assemble(seq: int, pieces: list[Piece], source_text: str) -> Chunk:
     # and a trailing table row carrying a deeper trail should not relabel it.
     path = list(pieces[0].path)
     if pieces[0].kind == "heading":
-        path = path + [pieces[0].text]
+        path = path + [pieces[0].text.lstrip("#").strip()]
 
     meta: dict = {}
     for piece in pieces:
