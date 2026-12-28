@@ -59,6 +59,13 @@ _MEASURE = (
     r"|Stk\.?|Stück|Std\.?|Stunden?|Tage?n?|Arbeitstage?n?|Teile?n?|pcs|parts?|pieces?"
     r"|hours?|days?)"
 )
+# Words that change what a number says, and so may not be added to one.
+_BOUNDS = re.compile(
+    r"\b(?:min|max|mind|minimal|maximal|mindestens|höchstens|unter|über|bis|weniger|mehr"
+    r"|kleiner|grösser|größer|nicht|kein\w*|under|over|below|above|less|more|least|most"
+    r"|up|to|not|no)\b",
+    re.IGNORECASE,
+)
 _TRUE = {"true", "yes", "ja", "y", "1", "wahr"}
 _FALSE = {"false", "no", "nein", "n", "0", "falsch"}
 
@@ -141,36 +148,44 @@ def appears_in(value: object, quote: str, question_type: str = "text") -> bool:
     as a digit where the quote has a word (`2` for `zwei`), and either kind may be
     spaced differently.
 
-    Two things a document leaves for the reader to carry over are allowed for:
-    the currency of an amount, which a table keeps in its heading, and the name
-    in front of a list, as in `Rütimattstrasse 11, 13 und 15`.
+    Three things are allowed for. The currency of an amount, which a table keeps
+    in its heading; the name in front of a list, as in `Rütimattstrasse 11, 13
+    und 15`; and words describing a number, as in `Technik: CHF 125 pro Stunde`,
+    where only the number and its unit are held to the quote.
     """
     kind = (question_type or "text").lower()
     if kind not in ("identifier", "number"):
         return True
     needle, haystack = _flatten(value), _flatten(quote)
 
-    if kind == "identifier":
-        needle = needle.strip(_EDGE_PUNCTUATION).casefold()
-        haystack = haystack.casefold()
-        before = r"(?<!\w)(?<!\w[-/_.])"
-        after = r"(?!\w)(?![-/_.]\w)"
-    else:
+    if kind == "number":
         needle = plain_numbers(_words_as_digits(needle)).strip(_NUMBER_EDGES)
         haystack = plain_numbers(_words_as_digits(haystack))
-        before = r"(?<![\w-])(?<!\w[/_'’])(?<!\d[.,])"
-        # `12` is whole in `12mm`, where the unit was left off.
-        after = r"(?![\d_])(?![-/.,'’]\d)" if needle[-1:].isdigit() else r"(?!\w)(?!/\w)"
+        return bool(needle) and (_quantity_in(needle, haystack) or _described_in(needle, haystack))
+
+    needle, haystack = needle.strip(_EDGE_PUNCTUATION).casefold(), haystack.casefold()
     if not needle:
         return False
+    before, after = r"(?<!\w)(?<!\w[-/_.])", r"(?!\w)(?![-/_.]\w)"
     if re.search(before + _spaced(needle) + after, haystack):
         return True
-    if kind == "number":
-        return _amount_in(needle, haystack, before)
     return _listed_in(needle, haystack, before, after)
 
 
-def _amount_in(needle: str, haystack: str, before: str) -> bool:
+# Where a number may begin in a quote: not inside a word, a range or a sign.
+_NUMBER_STARTS = r"(?<![\w-])(?<!\w[/_'’])(?<!\d[.,])"
+
+
+def _quantity_in(needle: str, haystack: str) -> bool:
+    """The number with its unit, whole, or an amount short of its currency."""
+    # `12` is whole in `12mm`, where the unit was left off.
+    after = r"(?![\d_])(?![-/.,'’]\d)" if needle[-1].isdigit() else r"(?!\w)(?!/\w)"
+    if re.search(_NUMBER_STARTS + _spaced(needle) + after, haystack):
+        return True
+    return _amount_in(needle, haystack)
+
+
+def _amount_in(needle: str, haystack: str) -> bool:
     """An amount whose currency the quote does not put next to it."""
     amount = re.sub(rf"^{_CURRENCY}\s*|\s*{_CURRENCY}$", "", needle)
     if amount == needle or not re.fullmatch(r"-?[\d.,'’]+", amount):
@@ -179,8 +194,46 @@ def _amount_in(needle: str, haystack: str, before: str) -> bool:
     after = rf"(?![\d_])(?![-/.,'’]\d){other}"
     return any(
         not re.search(rf"{_CURRENCY}\s*$", haystack[: hit.start()])
-        for hit in re.finditer(before + re.escape(amount) + after, haystack)
+        for hit in re.finditer(_NUMBER_STARTS + re.escape(amount) + after, haystack)
     )
+
+
+def _described_in(needle: str, haystack: str) -> bool:
+    """Every quantity of a value that says more about it than the quote does.
+
+    `Technik: CHF 125 pro Stunde` out of `Technik CHF 125`. The words are not
+    checked, except those that would turn the number into another claim.
+    """
+    quoted = haystack.casefold()
+    if any(w.group(0).casefold() not in quoted.split() for w in _BOUNDS.finditer(needle)):
+        return False
+    for stated, opposite in (
+        ("inkl", "exkl"),
+        ("exkl", "inkl"),
+        ("incl", "excl"),
+        ("excl", "incl"),
+    ):
+        if stated in needle.casefold() and stated not in quoted and opposite in quoted:
+            return False
+
+    numbers = list(re.finditer(r"(?<![\w.,'’])\d+(?:[.,'’]\d+)*", needle))
+    if not numbers:
+        return False
+    for number in numbers:
+        ahead, behind = needle[: number.start()], needle[number.end() :]
+        # A range, a compound or a sign is part of the number, not a description.
+        if re.search(r"[-+<>≤≥±~/x×]\s*$", ahead) or re.match(r"\s*[-/x×]\s*\d", behind):
+            return False
+        prefix = re.search(rf"({_CURRENCY})\s*$", ahead)
+        suffix = re.match(rf"\s*({_CURRENCY})(?!\w)", behind)
+        if currency := prefix or suffix:
+            forms = [f"{currency[1]} {number[0]}", f"{number[0]} {currency[1]}"]
+        else:
+            unit = re.match(r"\s*([^\W\d_][\w²³/]*|°C?|[%‰])", behind)
+            forms = [f"{number[0]} {unit[1]}" if unit else number[0]]
+        if not any(_quantity_in(form, haystack) for form in forms):
+            return False
+    return True
 
 
 def _listed_in(needle: str, haystack: str, before: str, after: str) -> bool:

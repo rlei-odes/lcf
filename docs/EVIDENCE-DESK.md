@@ -668,10 +668,12 @@ candidate:
    tokens, so `batch LOT-2026-04` is not a quotation of `batch LOT-2026-0417`.
 2. **The value is in the quote**, for an `identifier` and a `number` (`ingest/values.py:appears_in`).
    It is compared whole: `12` is not in `112`, `-12` or `10-12`. A number may be spelled differently
-   from its quote, `2` for `zwei` included, but a unit the quote does not carry is a rejection. Two
-   things a document leaves the reader to carry over are allowed: the currency of an amount, unless
+   from its quote, `2` for `zwei` included, but a unit the quote does not carry is a rejection. Three
+   things are allowed: the currency of an amount, unless
    the quote gives the number another unit (`CHF 12` is not in `12 pcs`), and the name before a list
-   (`Rütimattstrasse 13` is in `Rütimattstrasse 11, 13 und 15`). A `date`, `boolean`, `choice`
+   (`Rütimattstrasse 13` is in `Rütimattstrasse 11, 13 und 15`); and words describing a number
+   (`Technik: CHF 125 pro Stunde` is in `Technik CHF 125`), unless they change the claim, as
+   *mindestens* or *max.* do. A `date`, `boolean`, `choice`
    or `text` value legitimately rewords what it quotes and is not held to this.
 
 An answer that fails either is discarded and counted under its own reason.
