@@ -328,8 +328,8 @@ cosmetic reuse. It buys three things:
   a date question comes back as *"8 September"* often enough to matter. A `date` candidate that does
   not parse as `YYYY-MM-DD` is discarded and counted rather than shown; a `choice` candidate outside
   its options likewise. The same function, the same rule, in a second place that needs it.
-- **The question tells the finder what to look for.** A `number` question has its unit and decimal
-  comma to cope with (`12,05 mm`); an `identifier` is a token with a shape and so is the tier that
+- **The question tells the finder what to look for.** A `number` question has its unit, its decimal
+  comma and its thousands separators to cope with (`12,05 mm`, `1'234.50 CHF`); an `identifier` is a token with a shape and so is the tier that
   should find it first; a `date` has a dozen written forms. Type-aware normalisation of candidate
   *values* is deterministic work that would otherwise be asked of a model.
 - **The seam to doc types becomes a mapping, not a translation.**
@@ -346,7 +346,8 @@ tier is tried first.
 `multiple` is not decoration either. *"Which part number?"* has one answer and a second candidate
 means the first is in doubt; *"which batches are affected?"* has four, and the review surface has to
 let a person take all four. One is a choice, the other is a collection, and they are different
-interactions. This mirrors `image_ref`'s `multiple` in the spec model rather than inventing a second
+interactions. It also decides what a passage is asked for: one answer, or a list of every answer it
+gives ([§6.8](#68-what-quote-verification-still-has-to-do)). This mirrors `image_ref`'s `multiple` in the spec model rather than inventing a second
 word for the same idea.
 
 `key` is derived from the prompt and then locked, the same rule and for the same reason as section
@@ -542,11 +543,26 @@ of the gap that made it tempting.
 A batch number appearing in six chunks is **one** candidate with six occurrences, not six candidates.
 
 Deduplication is per question, on a value normalised **according to the question's type**
-([§5.1](#51-a-question-has-a-type)): `12,05` and `12.05` are one `number`; `2026-03-12` and
+([§5.1](#51-a-question-has-a-type)): `12,05 mm` and `12.05 mm` are one `number`; `2026-03-12` and
 `12.03.2026` are one `date`; an `identifier` is casefolded and whitespace-collapsed and nothing more.
 That last restraint is deliberate — `NW-CL-88213` and `NWCL88213` stay *different* candidates,
 because merging them would hide a difference that might be the point, and an identifier is the one
 type where punctuation is information.
+
+A `number` is keyed on the **whole measured value**, not on the first number in it. The key decides
+which cards merge and which dismissals are remembered, so anything it left out would let dismissing
+`12 pcs` hide `12 mm`. Only spelling is evened out:
+
+| Written | Treated as |
+|---|---|
+| `12,05 mm`, `12.05mm` | one value: decimal separator and spacing do not matter |
+| `1'234.50`, `1’234.50`, `1.234,50`, `1,234.50` | one value: an apostrophe is always a thousands separator, and where both `.` and `,` appear the last one is the decimal |
+| `1,234`, `1.234`, `1234` | three values: one separator with one to three digits before it and exactly three after reads either way, so it is kept as written. `0,125` is not in doubt |
+| `12 mm`, `12 pcs`, `12` | three values. A unit keeps its case, because `mW` is not `MW` |
+| `10-20 mm`, `M8 x 45`, `<12 mm` | themselves, in full |
+
+Where the reading is in doubt the desk shows a card too many rather than one too few: a duplicate
+card costs a click, and a wrong merge is off by a factor of a thousand where nobody is looking.
 
 The card then shows the value once and the places it was found beneath it, which is also the answer
 to *"is it one batch or several?"* — four cards means four batches, and the person ticks all four.
@@ -626,10 +642,27 @@ A `pattern` or `keyword` hit **is** a character offset, so there is nothing to v
 sliced out of the source text by the match's own span, widened to a readable window on sentence
 boundaries.
 
-The `ask` tier is the only one that asks a model for words, and it goes through
-`llm/quoting.py:quoted_from` against the chunk it was given. A quote that is not there means the
-candidate is discarded and counted, and the count is reported — the same contract, and the same
-honesty about the count, that intake already has.
+The two asked tiers take words from a model, and each answer passes two checks before it is a
+candidate:
+
+1. **The quote is in the chunk, in full** (`llm/quoting.py:quoted_in_full`). Whitespace, case and
+   marked ellipses are forgiven and nothing else is. A quote also has to begin and end on whole
+   tokens, so `batch LOT-2026-04` is not a quotation of `batch LOT-2026-0417`.
+2. **The value is in the quote**, for an `identifier` and a `number` (`ingest/values.py:appears_in`).
+   It is compared whole: `12` is not in `112`, `-12` or `10-12`. A number may be spelled differently
+   from its quote, but a unit the quote does not carry is a rejection. A `date`, `boolean`, `choice`
+   or `text` value legitimately rewords what it quotes and is not held to this.
+
+An answer that fails either is discarded and counted under its own reason.
+
+The first check is stricter than `quoted_from`, which intake, prefill and the judged checks use. That
+one forgives a slip in the middle of a long quote, which is right for deciding where a passage
+belongs and wrong here: the slip may be the batch number.
+
+**A question with several answers gets a list.** A passage is read once per way of finding, so
+`answers_from_chunk` asks for every answer it gives. Each entry carries its own quote, value and
+confidence and is checked on its own, so a bad one costs only itself. The list has a ceiling, and a
+passage that reaches it is reported, because it may hold more.
 
 ### 6.9 A run shows its work
 
@@ -651,18 +684,28 @@ Run · 12 March, 14:22 · 2.4 s + 11 assistant calls in 31 s
 
   Complaint number            pattern        48 chunks scanned →  4 matches  →  2 values
   Affected batches            pattern        48 chunks scanned → 11 matches  →  4 values
-                              keyword_ask     7 chunks hit     →  6 asked    →  5 found, 1 "not stated"
-  Measured deviation          keyword_ask     3 chunks hit     →  3 asked    →  2 found
-                              ask            48 ranked         →  6 asked    →  3 found, 1 quote rejected
-  Customer contact            ask            48 ranked         →  6 asked    →  0 found
+                              keyword_ask     7 chunks hit     →  6 asked → 5 answered → 8 values found   1 not stated
+  Measured deviation          keyword_ask     3 chunks hit     →  3 asked → 2 answered → 2 values found   1 not stated
+                              ask            48 ranked         →  6 asked → 5 answered → 3 values found   1 not stated · 1 quote not in its passage · 1 value not in its quote
+  Customer contact            ask            48 ranked         →  6 asked → 0 answered → 0 values found   6 not stated
 
-  Dropped on the way:  1 quote not in its chunk · 2 values failed the question's type · 9 duplicates merged
+  9 duplicates merged
 ```
+
+**Calls and values are counted apart**, because one call may return several values. Each asked step
+satisfies two sums, and the run a third:
+
+- calls: `asked = answered + not_stated + failed`
+- values: `offered = found + quote_rejected + value_rejected + type_rejected`
+- run: everything found or matched = distinct values + duplicates merged
+
+A passage is listed once, whatever it offered: as `found` if any of its values was kept, otherwise
+under the first reason one was dropped.
 
 Every number there is a count the engine already has to compute, so the panel costs almost nothing
 and answers the three questions people actually ask: *did it look at everything* (48 scanned), *what
-did it cost* (11 calls, 31 s), and *what fell off the table* (the last line). That last line is the
-one worth having. A question returning nothing because **all four of its candidates failed the date
+did it cost* (the calls and the seconds), and *what fell off the table* (the reasons at the end of
+each line). Those reasons are the part worth having. A question returning nothing because **all four of its candidates failed the date
 format** is a fixable authoring problem; a question returning nothing because the material does not
 contain the answer is not. Without the dropped counts those two look identical, and the person
 concludes the tool does not work.
@@ -734,6 +777,10 @@ column, because the four do not all do the same kind of thing.
 |---|---|---|---|
 | `answer_from_chunk` | one question + one chunk | `found`, `value`, `quote`, `confidence` | `prefill_answers` answers a *section's* questions from a document's paste, keyed by spec question and shaped by spec types. This answers one authored question against one provenance-carrying chunk and must return the chunk-local quote for verification. Forcing one schema to do both would widen the one that already works |
 | `caption_images` | ≤ the image budget | a caption per image | Already in the taxonomy as unbuilt. The only call that sends image content |
+
+`answers_from_chunk` is `answer_from_chunk` for a question with several answers: the same prompt and
+the same checks, returning a list. It has its own schema so that a question with one answer cannot
+come back with two.
 
 **Authoring calls** run while a person is writing a question, never during a run, and each one's
 output is **confirmed or verified before it is data**:
@@ -961,9 +1008,9 @@ being built around the same rule: *point at the author's own words*.
 | Chunking | Property test: every character of the source text appears in some chunk; offsets round-trip; no chunk exceeds the budget unless it is one indivisible unit |
 | Language | A German and an English fixture per format; assert detection, and assert that a forced override wins over it |
 | Retrieval | Ordering assertions, and the one that matters: a German query for `Toleranz` ranks a chunk saying `Toleranzen` above one that says neither |
-| Values | Table-driven: `12,05`/`12.05` normalise equal, `12.03.2026`/`2026-03-12` normalise equal, `NW-CL-88213`/`NWCL88213` do **not**, and a `date` candidate reading "8 September" is rejected |
+| Values | Table-driven: `12,05 mm`/`12.05 mm` normalise equal, `12.03.2026`/`2026-03-12` normalise equal, `NW-CL-88213`/`NWCL88213` and `12 mm`/`12 pcs` do **not**, and a `date` candidate reading "8 September" is rejected |
 | Patterns | A verified-pattern suite: examples that must match, patterns that must be refused, and one pathological pattern that must hit the timeout rather than hang |
-| Extraction | Monkeypatched `answer_from_chunk`, as the LLM tests already do at `llm/calls.py`. Assert tier ordering, dedupe, re-run semantics, discarded-quote counting, and that the run's stats add up — every chunk scanned is accounted for as asked, ranked-but-not-asked, or dropped with a reason |
+| Extraction | Monkeypatched `answer_from_chunk`, as the LLM tests already do at `llm/calls.py`. Assert tier ordering, dedupe, re-run semantics, that a quote or value which does not hold up is dropped under its own reason, and that the run's stats add up — every chunk scanned is accounted for as asked, ranked-but-not-asked, or dropped with a reason |
 | Characters | A string carrying a NUL, a lone surrogate, a soft hyphen, a zero-width space, a no-break space, a form feed and an NFD umlaut: assert it stores, that the identifier in it still matches its pattern, that the offset invariant survives, and that a file of nothing but control characters is refused rather than recorded empty |
 | Images | A generated PNG, a duplicate of it, and one 10×10; assert one asset, one dedupe, one discard |
 | Web | Through HTTP, like the builder's rename tests — upload, run with a stubbed handler, accept, export |

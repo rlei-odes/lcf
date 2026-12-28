@@ -212,7 +212,7 @@ async def _run_asked(
     progress,
 ) -> tuple[_Outcome, list[Found], list[str]]:
     """Select chunks for one model-bearing command, then ask each of them."""
-    from lcf.llm.calls import answer_from_chunk
+    from lcf.llm.calls import ChunkAnswers, answer_from_chunk, answers_from_chunk
     from lcf.llm.provider import LLMMalformed, LLMUnavailable
 
     top_k = settings().extract_top_k
@@ -244,9 +244,10 @@ async def _run_asked(
 
     async def one(entry: retrieval.Ranked):
         item = scoped[entry.index]
+        ask = answers_from_chunk if question.multiple else answer_from_chunk
         async with limit:
             try:
-                return entry, await answer_from_chunk(
+                return entry, await ask(
                     asked_text,
                     item.chunk.text,
                     question_type=question.type,
@@ -270,28 +271,39 @@ async def _run_asked(
         if isinstance(answer, Exception):
             problems.append(f"{question.prompt}: {answer}")
             step.error = str(answer)
+            step.failed += 1
             passed("error")
             continue
-        if not answer.found:
-            # A quote the model produced that is not in the chunk it was shown is
-            # a different failure from "this passage does not say", and the
-            # funnel reports them apart.
-            if answer.quote:
-                step.quote_rejected += 1
-                passed("quote_rejected")
+        if isinstance(answer, ChunkAnswers):
+            offered = answer.answers
+            step.full += answer.full
+        else:
+            offered = [answer] if answer.found or answer.rejected else []
+        if not offered:
+            step.not_stated += 1
+            passed("not_stated")
+            continue
+        step.answered += 1
+        step.offered += len(offered)
+
+        # An answer that failed a check is a different failure from "this passage
+        # does not say", and the funnel reports each reason apart.
+        kept = []
+        dropped = []
+        for one_answer in offered:
+            reason = one_answer.rejected
+            if not reason and not values.fits(one_answer.value, question.type, question.options):
+                reason = "type_rejected"
+            if reason:
+                setattr(step, reason, getattr(step, reason) + 1)
+                dropped.append(reason)
             else:
-                step.not_stated += 1
-                passed("not_stated")
+                kept.append(one_answer)
+        step.found += len(kept)
+        passed("found" if kept else dropped[0])
+        if not kept:
             continue
 
-        norm = values.normalise(answer.value, question.type)
-        if not norm or not values.fits(answer.value, question.type, question.options):
-            step.type_rejected += 1
-            passed("type_rejected")
-            continue
-
-        passed("found")
-        step.found += 1
         if command.kind == "keyword_ask":
             found_by = (
                 f"found near your keywords · {step.hit} of {step.scanned} passages hit"
@@ -310,13 +322,13 @@ async def _run_asked(
                 f"read from the text · chunk ranked {entry.rank} of {step.scanned}"
                 f" (bm25 {entry.score:g}) · quote verified"
             )
-        out.append(
+        out.extend(
             Found(
-                value=values.display(answer.value, question.type),
-                norm=norm,
-                quote=answer.quote,
+                value=values.display(one_answer.value, question.type),
+                norm=values.normalise(one_answer.value, question.type),
+                quote=one_answer.quote,
                 tier=command.kind,
-                score=round(answer.confidence, 3),
+                score=round(one_answer.confidence, 3),
                 chunk_id=item.chunk.id,
                 source_id=item.source.id,
                 char_from=None,
@@ -327,6 +339,7 @@ async def _run_asked(
                 where=item.where,
                 kind=item.file_kind,
             )
+            for one_answer in kept
         )
 
     return _Outcome(question.id, step), out, problems
@@ -455,10 +468,15 @@ def _question_stats(entry: QuestionPlan | None, question: EvidenceQuestion, grou
                 "scanned": s.scanned,
                 "hit": s.hit,
                 "asked": s.asked,
+                "answered": s.answered,
+                "not_stated": s.not_stated,
+                "failed": s.failed,
+                "full": s.full,
+                "offered": s.offered,
                 "found": s.found,
                 "matches": s.matches,
-                "not_stated": s.not_stated,
                 "quote_rejected": s.quote_rejected,
+                "value_rejected": s.value_rejected,
                 "type_rejected": s.type_rejected,
                 "ranked_not_asked": s.ranked_not_asked,
                 "arbitrary": s.arbitrary,

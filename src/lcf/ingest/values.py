@@ -6,7 +6,7 @@ validation needs to know whether a value fits its question's type, and the card
 needs something to display.
 
 The normal form is deliberately **type-dependent and conservative**. `12,05` and
-`12.05` are one number; `12.03.2026` and `2026-03-12` are one date;
+`12.05` are one number, `12 mm` and `12 pcs` are two; `12.03.2026` and `2026-03-12` are one date;
 `NW-CL-88213` and `NWCL88213` are two different identifiers, because punctuation
 in an identifier is information and merging them would hide a difference that
 might be the point (EVIDENCE-DESK §6.5).
@@ -37,7 +37,10 @@ TYPE_NAMES = {
 
 _SPACE = re.compile(r"\s+")
 _EDGE_PUNCTUATION = ".,;:!?\"'()[]{}«»„“”‚‘’<>"
-_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
+# A leading `<` or a trailing inch mark is part of a measured value.
+_NUMBER_EDGES = " .,;:!?()[]{}«»„“”"
+_NUMBER_TOKEN = re.compile(r"\d+(?:[.,'’]\d+)*|(?<![\w.,'’])[.,]\d+")
+_DASHES = str.maketrans("−–", "--")
 _TRUE = {"true", "yes", "ja", "y", "1", "wahr"}
 _FALSE = {"false", "no", "nein", "n", "0", "falsch"}
 
@@ -60,8 +63,7 @@ def normalise(value: object, question_type: str = "text") -> str:
     kind = (question_type or "text").lower()
 
     if kind == "number":
-        parsed = as_number(raw)
-        return "" if parsed is None else _number_key(parsed)
+        return _number_key(raw)
 
     if kind == "date":
         parsed = as_date(raw)
@@ -110,6 +112,49 @@ def fits(value: object, question_type: str = "text", options: list[str] | None =
     return True
 
 
+def appears_in(value: object, quote: str, question_type: str = "text") -> bool:
+    """Is this value, whole, among the words quoted for it?
+
+    Asked of `identifier` and `number` only. The other types legitimately reword
+    what they quote: a date becomes ISO, a boolean is read out of a sentence.
+
+    Whole, so `12` is not in `112`, `12,05`, `-12` or `10-12`. A number may be
+    written with another decimal or thousands separator than the quote uses, and
+    either kind may be spaced differently.
+    """
+    kind = (question_type or "text").lower()
+    if kind not in ("identifier", "number"):
+        return True
+    needle, haystack = _flatten(value), _flatten(quote)
+
+    if kind == "identifier":
+        needle = needle.strip(_EDGE_PUNCTUATION).casefold()
+        haystack = haystack.casefold()
+        before = r"(?<!\w)(?<!\w[-/_.])"
+        after = r"(?!\w)(?![-/_.]\w)"
+    else:
+        needle = plain_numbers(needle).strip(_NUMBER_EDGES)
+        haystack = plain_numbers(haystack)
+        before = r"(?<![\w-])(?<!\w[/_'’])(?<!\d[.,])"
+        # `12` is whole in `12mm`, where the unit was left off.
+        after = r"(?![\d_])(?![-/.,'’]\d)" if needle[-1:].isdigit() else r"(?!\w)(?!/\w)"
+    if not needle:
+        return False
+    return re.search(before + _spaced(needle) + after, haystack) is not None
+
+
+def _spaced(needle: str) -> str:
+    """A regex for this text that lets spacing vary, except between two digits."""
+    out = re.escape(needle[0])
+    for previous, char in zip(needle, needle[1:], strict=False):
+        if char == " ":
+            continue
+        if not (previous.isdigit() and char.isdigit()):
+            out += r"\s*"
+        out += re.escape(char)
+    return out
+
+
 def display(value: object, question_type: str = "text") -> str:
     """The value as it should be shown and exported.
 
@@ -125,21 +170,37 @@ def display(value: object, question_type: str = "text") -> str:
     return _SPACE.sub(" ", raw).strip()
 
 
-def as_number(raw: str) -> float | None:
-    """The first number in the text, German decimal comma included.
+def plain_numbers(text: str) -> str:
+    """The text with each number in it written one way: `1'234,50` as `1234.5`.
 
-    `12,05 mm` is a number with a unit, and a question asking for a measured
-    value should take it. A thousands separator is not handled on purpose: in
-    `1.234,56` and `1,234.56` the same character means opposite things, and
-    guessing wrong changes a value by a factor of a thousand.
+    A single separator with one to three digits before it and exactly three after
+    can mean either thing: `1,234` is a thousand in one document and a little
+    over one in another. It is left as written, never guessed. So is anything
+    that is not shaped like a number, `12.03.2026` among them.
     """
-    match = _NUMBER.search(raw or "")
-    if not match:
-        return None
-    try:
-        return float(match.group(0).replace(",", "."))
-    except ValueError:
-        return None
+    return _NUMBER_TOKEN.sub(lambda m: _plain_number(m.group(0)), text.translate(_DASHES))
+
+
+def _plain_number(token: str) -> str:
+    text = token.replace("’", "'")
+    if re.fullmatch(r"[1-9]\d{0,2}[.,]\d{3}", text):
+        return token
+    for thousands, decimal in (("'", "[.,]"), (r"\.", ","), (",", r"\.")):
+        grouped = re.fullmatch(rf"(\d{{1,3}}(?:{thousands}\d{{3}})+)(?:{decimal}(\d+))?", text)
+        # One group and no decimals is the ambiguous form, except after an
+        # apostrophe, which is never a decimal separator.
+        if grouped and (thousands == "'" or grouped[2] or len(grouped[1]) > 7):
+            whole, fraction = re.sub(r"\D", "", grouped[1]), grouped[2] or ""
+            break
+    else:
+        simple = re.fullmatch(r"(\d*)(?:[.,](\d+))?", text)
+        if not simple:
+            return token
+        whole, fraction = simple[1], simple[2] or ""
+    whole, short = whole.lstrip("0") or "0", fraction.rstrip("0")
+    if len(short) == 3 and len(fraction) > 3:  # `1.2340` is clear, `1.234` is not
+        short = fraction
+    return f"{whole}.{short}" if short else whole
 
 
 def as_date(raw: str) -> date | None:
@@ -185,11 +246,18 @@ def _flatten(value: object) -> str:
     return clean_line(str(value))
 
 
-def _number_key(parsed: float) -> str:
-    """A stable key, so 12.0 and 12 deduplicate and 12.05 does not round away."""
-    if parsed == int(parsed):
-        return str(int(parsed))
-    return f"{parsed:.6f}".rstrip("0")
+def _number_key(raw: str) -> str:
+    """The whole measured value, with only its spelling evened out.
+
+    `12,05 mm` and `12.05mm` are one value. The unit stays, in its own case
+    because `mW` is not `MW`, and so does everything else: `10-20 mm`, `M8 x 45`
+    and `< 12 mm` each say more than the first number in them.
+    """
+    if not re.search(r"\d", raw):
+        return ""
+    plain = plain_numbers(raw).strip(_NUMBER_EDGES)
+    # Spacing goes, except between two digits: `1 234` may be one number or two.
+    return re.sub(r"(?<!\d) | (?!\d)", "", plain)
 
 
 def deaccent(text: str) -> str:

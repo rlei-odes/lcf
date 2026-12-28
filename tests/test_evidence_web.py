@@ -16,7 +16,7 @@ from tests import fixtures
 
 from lcf.core.db import session
 from lcf.ingest.commands import Command
-from lcf.models.tables import EvidenceCase, EvidenceSource, QuestionSet
+from lcf.models.tables import EvidenceCase, EvidenceRun, EvidenceSource, QuestionSet
 from lcf.services import evidence
 from lcf.web.app import app
 
@@ -1065,3 +1065,38 @@ async def _settle(case: str, timeout: float = 20.0) -> None:
             return
         await asyncio.sleep(0.05)
     raise AssertionError("the case's jobs did not finish in time")
+
+
+async def test_the_runs_page_counts_calls_and_values_apart_and_still_shows_old_runs(client, case):
+    step = {
+        "kind": "ask",
+        "describe": "asks",
+        "scanned": 9,
+        "hit": 9,
+        "asked": 6,
+        "found": 3,
+        "matches": 0,
+        "not_stated": 1,
+        "quote_rejected": 0,
+        "type_rejected": 0,
+        "ranked_not_asked": 3,
+        "arbitrary": False,
+        "error": "",
+        "passages": [],
+    }
+    counted = step | {"answered": 4, "failed": 1, "full": 1, "offered": 5, "value_rejected": 2}
+    async with session() as s:
+        for number, entry in enumerate((step, counted), start=1):
+            question = {"key": "q", "number": number, "prompt": "Q", "values": 3, "steps": [entry]}
+            s.add(
+                EvidenceRun(case_id=uuid.UUID(case), stats={"questions": [question], "merged": 0})
+            )
+
+    page = client.get(f"/evidence/{case}/runs")
+    assert page.status_code == 200
+    text = " ".join(page.text.split())
+    assert "6 asked → 3 values found" in text, "a run from before the counts were split"
+    assert "6 asked → 4 answered → 3 values found" in text
+    assert "2 value not in its quote" in text
+    assert "1 could not be asked" in text
+    assert "1 passage gave as many answers" in text

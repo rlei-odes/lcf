@@ -211,6 +211,8 @@ def _readable(purpose: str) -> str:
         "judge_mentions": "Judged whether required points are covered",
         "judge_rubric": "Judged a quality criterion",
         "caption_images": "Captioned images",
+        "chunk_answer": "Asked a passage for an answer",
+        "chunk_answers": "Asked a passage for every answer",
         "propose_criterion": "Suggested a quality criterion",
         "propose_questions": "Suggested questions for a section",
     }.get(purpose, purpose.replace("_", " ").capitalize())

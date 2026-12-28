@@ -76,14 +76,22 @@ class Step:
     describe: str
     scanned: int = 0
     hit: int = 0
+    # Calls. Each passage asked is one: asked = answered + not_stated + failed.
     asked: int = 0
-    found: int = 0
-    matches: int = 0
-    # Dropped on the way, with the reason. The line that makes a question
-    # returning nothing diagnosable rather than mysterious.
+    answered: int = 0
     not_stated: int = 0
+    failed: int = 0
+    # Passages whose list of answers came back as long as it may be.
+    full: int = 0
+    # Values. One answered passage may offer several:
+    # offered = found + quote_rejected + value_rejected + type_rejected.
+    # The reasons are what makes a question returning nothing diagnosable.
+    offered: int = 0
+    found: int = 0
     quote_rejected: int = 0
+    value_rejected: int = 0
     type_rejected: int = 0
+    matches: int = 0
     # The ranking could not tell the passages apart — not one word of the
     # question survived into any of them, which is the ordinary case of an
     # English question asked of German material. Recorded because the funnel

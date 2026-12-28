@@ -6,6 +6,7 @@ anything about HTTP. The pattern tier needs no model at all.
 """
 
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import delete, select
@@ -237,9 +238,11 @@ async def test_an_unverifiable_quote_is_discarded_and_counted(case, monkeypatch)
 
     async def fake(prompt, chunk_text, question_type="text", options=None, where=""):
         # What `answer_from_chunk` itself does when the quote is not in the
-        # chunk: not found, but the quote is kept so the caller can tell which
-        # kind of miss this was.
-        return ChunkAnswer(found=False, quote="words that were never written")
+        # chunk: not found, with the reason so the caller can tell which kind of
+        # miss this was.
+        return ChunkAnswer(
+            found=False, quote="words that were never written", rejected="quote_rejected"
+        )
 
     monkeypatch.setattr("lcf.llm.calls.answer_from_chunk", fake)
 
@@ -298,9 +301,169 @@ async def test_the_funnel_reconciles(case, monkeypatch):
     )
     outcome = await extraction.run(case)
 
+    _reconciles(outcome)
+
+
+def _reconciles(outcome):
+    """Calls and values are counted apart, and each adds up."""
+    for question in outcome["questions"]:
+        for step in question["steps"]:
+            assert step["asked"] == step["answered"] + step["not_stated"] + step["failed"]
+            assert step["offered"] == (
+                step["found"]
+                + step["quote_rejected"]
+                + step["value_rejected"]
+                + step["type_rejected"]
+            )
+    kept = sum(s["found"] + s["matches"] for q in outcome["questions"] for s in q["steps"])
+    assert kept == sum(q["values"] for q in outcome["questions"]) + outcome["merged"]
+    assert outcome["calls"] == sum(s["asked"] for q in outcome["questions"] for s in q["steps"])
+
+
+def _model(monkeypatch, *entries, found=True, schemas=None):
+    """Stand in for the endpoint itself, so the call's own checks run."""
+
+    async def fake(system, user, schema, **kwargs):
+        if schemas is not None:
+            schemas.append((system, schema))
+        rows = [{"value": v, "quote": q, "confidence": 0.9} for v, q in entries]
+        listed = "answers" in schema["properties"]
+        data = {"found": found} | ({"answers": rows} if listed else rows[0])
+        return SimpleNamespace(data=data)
+
+    monkeypatch.setattr("lcf.llm.calls.evidence._complete_json", fake)
+
+
+BATCHES = (
+    "Affected are batch LOT-2026-0417 and also batch LOT-2026-0418, together 14 parts,"
+    " set aside on Monday because the sealing face was visibly scratched."
+)
+
+
+@pytest.fixture
+async def batches(db):
+    async with session() as s:
+        row = await evidence.create_case(s, f"test-extract-{uuid.uuid4().hex[:8]}")
+        await evidence.add_paste(s, row.id, BATCHES)
+    yield row.id
+    async with session() as s:
+        await s.execute(delete(EvidenceCase).where(EvidenceCase.id == row.id))
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "quote", "reason"),
+    [
+        # Opening and closing words are right, the batch between them is not.
+        ("identifier", "LOT-2026-0471", BATCHES.replace("0417", "0471"), "quote_rejected"),
+        ("identifier", "LOT-2026-0471", BATCHES, "value_rejected"),
+        ("number", "41 parts", BATCHES, "value_rejected"),
+        ("identifier", "LOT-2026-04", "batch LOT-2026-04", "quote_rejected"),
+    ],
+)
+async def test_a_wrong_value_is_dropped_with_its_reason(
+    batches, monkeypatch, kind, value, quote, reason
+):
+    _model(monkeypatch, (value, quote))
+    await _question(batches, "Which?", kind, Command(kind="ask", ask="Which?"))
+    outcome = await extraction.run(batches)
+
+    assert outcome["candidates"] == 0
+    assert outcome["questions"][0]["steps"][0][reason] == 1
+    _reconciles(outcome)
+    async with session() as s:
+        (entry,) = await extraction.review(s, batches)
+    assert [p.outcome for p in entry.passed_over] == [reason]
+    assert entry.passed_over[0].why != reason, "said in words, not as a column name"
+
+
+async def test_one_passage_gives_several_answers_each_checked_on_its_own(batches, monkeypatch):
+    seen = []
+    _model(
+        monkeypatch,
+        ("LOT-2026-0417", "batch LOT-2026-0417"),
+        ("LOT-2026-0999", "batch LOT-2026-0418"),
+        ("LOT-2026-0555", "batch LOT-2026-0555"),
+        ("LOT-2026-0418", "also batch LOT-2026-0418"),
+        ("lot-2026-0418", "batch LOT-2026-0418"),
+        schemas=seen,
+    )
+    await _question(
+        batches, "Which batches?", "identifier", Command(kind="ask", ask="Which?"), multiple=True
+    )
+    outcome = await extraction.run(batches)
+
     step = outcome["questions"][0]["steps"][0]
-    accounted = step["found"] + step["not_stated"] + step["quote_rejected"] + step["type_rejected"]
-    assert accounted == step["asked"]
+    assert (step["asked"], step["answered"], step["offered"], step["found"]) == (1, 1, 5, 3)
+    assert step["quote_rejected"] == step["value_rejected"] == 1
+    assert outcome["merged"] == 1
+    assert [p["outcome"] for p in step["passages"]] == ["found"], "one passage, one line"
+    _reconciles(outcome)
+    async with session() as s:
+        (entry,) = await extraction.review(s, batches)
+    assert {r.value for r in entry.groups[0].rows} == {"LOT-2026-0417", "LOT-2026-0418"}
+    assert "takes several answers" in seen[0][0]
+
+
+async def test_a_single_answer_question_is_still_asked_for_one(batches, monkeypatch):
+    seen = []
+    _model(monkeypatch, ("LOT-2026-0417", "batch LOT-2026-0417"), schemas=seen)
+    await _question(batches, "Which batch?", "identifier", Command(kind="ask", ask="Which?"))
+    outcome = await extraction.run(batches)
+    assert outcome["candidates"] == 1
+    assert "answers" not in seen[0][1]["properties"]
+    assert "takes one answer" in seen[0][0]
+
+
+async def test_a_passage_with_no_answers_to_list_is_not_stated(batches, monkeypatch):
+    _model(monkeypatch, found=False)
+    await _question(batches, "Which?", "text", Command(kind="ask", ask="Which?"), multiple=True)
+    outcome = await extraction.run(batches)
+    assert outcome["questions"][0]["steps"][0]["not_stated"] == 1
+    _reconciles(outcome)
+
+
+async def test_a_list_at_its_ceiling_is_reported_as_full(batches, monkeypatch):
+    from lcf.llm.schemas import chunk_answers_schema
+
+    ceiling = chunk_answers_schema("text")["properties"]["answers"]["maxItems"]
+    _model(monkeypatch, *[("scratched", "visibly scratched")] * ceiling)
+    await _question(batches, "Which?", "text", Command(kind="ask", ask="Which?"), multiple=True)
+    outcome = await extraction.run(batches)
+    assert outcome["questions"][0]["steps"][0]["full"] == 1
+    _reconciles(outcome)
+
+
+async def test_a_call_that_failed_is_counted_as_failed(batches, monkeypatch):
+    from lcf.llm.provider import LLMUnavailable
+
+    async def down(*args, **kwargs):
+        raise LLMUnavailable("connection refused")
+
+    monkeypatch.setattr("lcf.llm.calls.evidence._complete_json", down)
+    await _question(batches, "Which?", "text", Command(kind="ask", ask="Which?"))
+    outcome = await extraction.run(batches)
+    assert outcome["questions"][0]["steps"][0]["failed"] == 1
+    _reconciles(outcome)
+
+
+async def test_dismissing_a_count_does_not_hide_a_length(batches):
+    await _question(
+        batches,
+        "Which values?",
+        "number",
+        Command(kind="pattern", pattern=r"\d+ (?:mm|parts)"),
+        multiple=True,
+    )
+    await extraction.run(batches)
+    async with session() as s:
+        (entry,) = await extraction.review(s, batches)
+        await extraction.decide(s, entry.groups[0].rows[0].id, "dismissed")
+        await evidence.add_paste(s, batches, "The bore measures 14 mm.")
+    await extraction.run(batches)
+    async with session() as s:
+        (entry,) = await extraction.review(s, batches)
+    assert [r.value for r in entry.groups[0].rows] == ["14 mm"]
+    assert entry.dismissed == 1
 
 
 async def test_a_run_is_kept_with_its_stats(case):

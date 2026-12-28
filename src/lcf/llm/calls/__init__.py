@@ -40,7 +40,9 @@ from lcf.llm.calls.authoring import (
 from lcf.llm.calls.evidence import (
     Caption,
     ChunkAnswer,
+    ChunkAnswers,
     answer_from_chunk,
+    answers_from_chunk,
     caption_images,
 )
 from lcf.llm.calls.flow import (
@@ -75,6 +77,7 @@ __all__ = [
     "BlockRevision",
     "Caption",
     "ChunkAnswer",
+    "ChunkAnswers",
     "Completion",
     "Gap",
     "Mapping",
@@ -98,6 +101,7 @@ __all__ = [
     "_upstream",
     "_without_heading",
     "answer_from_chunk",
+    "answers_from_chunk",
     "caption_images",
     "complete_json",
     "complete_json_with_images",

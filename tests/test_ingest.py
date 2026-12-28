@@ -344,7 +344,32 @@ def test_every_supported_language_has_a_stopword_list():
     ("left", "right", "kind", "same"),
     [
         ("12,05", "12.05", "number", True),
-        ("12,05 mm", "12.05", "number", True),
+        ("12,05 mm", "12.05 mm", "number", True),
+        ("12,05 mm", "12.05mm", "number", True),
+        ("12,05 mm", "12.05", "number", False),
+        ("12 mm", "12 pcs", "number", False),
+        ("5 mW", "5 MW", "number", False),
+        ("-5 °C", "−5 °C", "number", True),
+        ("<12 mm", "12 mm", "number", False),
+        (".5 mm", "0,5 mm", "number", True),
+        (".5 mm", "5 mm", "number", False),
+        ("1'234.50 CHF", "1234.5 CHF", "number", True),
+        ("1’234.50", "1.234,50", "number", True),
+        ("1.234,56 mm", "1,234.56 mm", "number", True),
+        ("1.234.567", "1234567", "number", True),
+        # One separator and three digits after it can be read either way, so
+        # neither reading is taken.
+        ("1,234", "1.234", "number", False),
+        ("1,234", "1234", "number", False),
+        ("1.234", "1234", "number", False),
+        ("1.2340", "1.234", "number", False),
+        ("0,125", "0.125", "number", True),
+        # A range or a compound is more than the first number in it.
+        ("10-20 mm", "10 mm", "number", False),
+        ("10,0 – 20,0 mm", "10-20 mm", "number", True),
+        ("M8 x 45", "8", "number", False),
+        ("M8 x 45", "M8x45", "number", True),
+        ("1 234 mm", "1234 mm", "number", False),
         ("12,0", "12", "number", True),
         ("12,05", "12,06", "number", False),
         ("28.02.2026", "2026-02-28", "date", True),
@@ -359,6 +384,35 @@ def test_every_supported_language_has_a_stopword_list():
 )
 def test_normalisation_merges_what_it_should_and_nothing_more(left, right, kind, same):
     assert (values.normalise(left, kind) == values.normalise(right, kind)) is same
+
+
+@pytest.mark.parametrize(
+    ("value", "quote", "kind", "there"),
+    [
+        ("12", "112 parts", "number", False),
+        ("12", "12,05 mm", "number", False),
+        ("12", "-12 °C", "number", False),
+        ("12", "10-12 mm", "number", False),
+        ("8", "M8 x 45", "number", False),
+        ("12", "a bore of 12mm", "number", True),
+        ("12.05 mm", "measured 12,05mm.", "number", True),
+        ("1234.50 CHF", "a total of 1'234.50 CHF", "number", True),
+        ("1234", "1.234 pieces", "number", False),
+        ("12 m", "12 mm", "number", False),
+        ("5 MW", "5 mW", "number", False),
+        ("lot-2026-0417", "(LOT-2026-0417).", "identifier", True),
+        ("LOT-2026-04", "LOT-2026-0417", "identifier", False),
+        ("4711", "drawing 4711/2", "identifier", False),
+        ("...", "drawing 4711/2", "identifier", False),
+        # Reworded on purpose, so not held to the quote.
+        ("2026-03-12", "am 12.03.2026", "date", True),
+        ("true", "the permit is in place", "boolean", True),
+        ("major", "rated as severe", "choice", True),
+        ("scratched", "there are scratches", "text", True),
+    ],
+)
+def test_a_value_has_to_stand_whole_in_its_quote(value, quote, kind, there):
+    assert values.appears_in(value, quote, kind) is there
 
 
 def test_a_date_question_rejects_a_written_month():

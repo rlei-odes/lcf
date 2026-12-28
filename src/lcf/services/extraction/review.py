@@ -60,6 +60,7 @@ class PassedOver:
         return {
             "not_stated": "read; it did not answer the question",
             "quote_rejected": "read; the quote offered is not in the passage",
+            "value_rejected": "read; the value offered is not in its quote",
             "type_rejected": "read; the answer was not the kind asked for",
             "error": "could not be read",
             "not_read": "has a keyword, but ranked below the ones read",

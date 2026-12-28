@@ -424,6 +424,42 @@ def test_long_pin_changed_after_word_eight_is_detected_as_moved():
     assert quoted_from("The defect was found on 14 March ... batch 44871", pin)
 
 
+PASSAGE_WITH_BATCH = (
+    "During the incoming inspection on Monday we set aside 14 parts from batch"
+    " LOT-2026-0417 because the sealing face was visibly scratched."
+)
+
+
+def test_a_slip_in_the_middle_of_a_long_quote_passes_only_the_tolerant_check():
+    """Filing a passage under a section forgives it; extracting a value cannot."""
+    from lcf.llm.quoting import quoted_from, quoted_in_full
+
+    slipped = PASSAGE_WITH_BATCH.replace("14 parts", "41 parts").replace("0417", "0471")
+    assert quoted_from(slipped, PASSAGE_WITH_BATCH)
+    assert not quoted_in_full(slipped, PASSAGE_WITH_BATCH)
+
+
+@pytest.mark.parametrize(
+    ("quote", "there"),
+    [
+        ("14 PARTS  from\nbatch LOT-2026-0417", True),
+        ("we set aside 14 parts ... the sealing face", True),
+        ("we set aside […] visibly scratched.", True),
+        ("the sealing face ... we set aside", False),
+        ("we set aside ... 41 parts", False),
+        ("14 parts from batch LOT-2026-04", False),
+        ("14 parts from batch LOT-2026", False),
+        ("4 parts from batch", False),
+        ("...", False),
+        ("", False),
+    ],
+)
+def test_a_quote_in_full_forgives_layout_and_marked_ellipses_only(quote, there):
+    from lcf.llm.quoting import quoted_in_full
+
+    assert quoted_in_full(quote, PASSAGE_WITH_BATCH) is there
+
+
 def test_marked_preserves_offsets_after_german_eszett():
     text = "Die Maßnahme betrifft batch 44871 auf der Dichtfläche."
     assert str(marked(text, ["batch 44871"])) == (

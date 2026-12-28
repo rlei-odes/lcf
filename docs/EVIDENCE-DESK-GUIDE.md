@@ -35,7 +35,7 @@ optional **several answers** flag, and one or more **ways to find it**.
 |---|---|---|---|
 | **Text** | any text | they match after collapsing spaces, ignoring case and accents, and trimming punctuation at the edges | descriptions, names, free-form answers |
 | **Identifier** | any text, reproduced exactly | they match ignoring case and spaces **only** — `NW-CL-88213` and `NWCL88213` stay two values | part, batch, lot, order and complaint numbers |
-| **Number** | the first number in the passage, comma or point decimal — `12,05 mm` is 12.05 | they are numerically equal — `12.0` and `12` merge | measurements, quantities, tolerances |
+| **Number** | anything with a number in it, unit included — `12,05 mm`, `1'234.50 CHF`, `10-20 mm` | number and unit are the same, however written — `12,0 mm` and `12mm` merge, `12 mm` and `12 pcs` do not | measurements, quantities, tolerances |
 | **Date** | `2026-03-12`, `12.03.2026`, `12/03/2026`, `2026/03/12`, `12-03-2026`, `12.03.26`, including one inside a sentence | they are the same calendar day, whatever form each was written in | when something happened |
 | **Yes or no** | `ja`/`nein`, `yes`/`no`, `y`/`n`, `true`/`false`, `wahr`/`falsch`, `1`/`0` | they mean the same thing | "is a deviation permit in place?" |
 | **One of a list** | only the values you list | they match after text folding | a fixed vocabulary — severity, disposition, class |
@@ -44,9 +44,11 @@ Notes:
 
 - The type is a filter. A value the type cannot hold is discarded before you see it, so a
   date question never offers you "8 September".
-- **Number** reads the first number in the passage and ignores the rest. Thousands
-  separators are not handled, because `1.234,56` and `1,234.56` mean opposite things:
-  `1.234,56` is read as **1.234**. Check any value where one might appear.
+- **Number** understands `1'234.50`, `1.234,50` and `1,234.50` as the same number.
+  `1,234` and `1.234` could each be a thousand or a decimal, so they are never merged with
+  each other or with `1234`: you see a card for each and decide.
+- An **Identifier** or **Number** the assistant offers must appear in the passage it
+  quotes. One that does not is dropped and counted in the run.
 - **Date** parses numeric forms only. Month names are not read.
 - **Identifier** is deliberately strict. Punctuation inside a part number is information.
 - Dates are stored and exported as ISO. Numbers keep the form they were found in.
@@ -59,6 +61,9 @@ wrong. **Tick it** for "which batches are affected?", where four answers are fou
 This matters more than it looks. A question without it holds exactly one answer: accepting
 a second one puts the first back in the candidate list and tells you it did so. If you are
 pulling the same field out of eight documents and expect eight answers, tick it.
+
+It also changes what the assistant is asked for: with it, every answer a passage gives;
+without it, only the best one.
 
 You can change it later — edit the question.
 
@@ -119,5 +124,6 @@ Only accepted values are exported, plus the images you kept.
 | Accepting a value seems not to save | The question takes one answer and traded the previous one out. Tick **several answers**. |
 | A question finds nothing | Check the way to find it. Open a source's text to see what the parser actually read. |
 | A PDF was refused as a scan | No text layer. Install the `docling` extra for OCR, or paste the text. |
-| A value appears twice, nearly identical | Identifiers only merge on case and spaces. If the two really are the same, dismiss one. |
+| A value appears twice, nearly identical | Identifiers only merge on case and spaces, and numbers only with the same unit. `1,234` and `1.234` stay apart because either could be a thousand. If the two really are the same, dismiss one. |
+| A run says "value not in its quote" | The assistant gave a number or identifier that is not in the passage it quoted. Often it added a unit from a table heading. The passage is listed under the question if nothing else in it was kept. |
 | The run button is disabled | A question has no way to find it, or there is nothing in the pile. |

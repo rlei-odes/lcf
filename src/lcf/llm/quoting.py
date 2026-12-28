@@ -14,6 +14,11 @@ it here before acting on it.
 import re
 
 _ELLIPSIS = re.compile(r"\s*(?:\.{3}|…)\s*")
+_MARKED_ELLIPSIS = re.compile(r"\s*[\[(]?(?:\.{3,}|…)[\])]?\s*")
+
+# Punctuation that joins the characters either side of it into one token.
+_STARTS_WHOLE = r"(?<!\w)(?<!\w[-/_])(?<!\d[.,'’])"
+_ENDS_WHOLE = r"(?!\w)(?![-/_]\w)(?![.,'’]\d)"
 
 
 def contains_verbatim(passage: str, source: str) -> bool:
@@ -65,3 +70,38 @@ def quoted_from(quote: str, source: str) -> bool:
         start = haystack.find(head)
         return start != -1 and haystack.find(tail, start + len(head)) != -1
     return False
+
+
+def quoted_in_full(quote: str, source: str) -> bool:
+    """Is every word of this quote in the source, and none of them cut short?
+
+    What extraction holds an answer to. Forgives whitespace, casing and marked
+    ellipses, whose segments must appear in order. A segment must also begin and
+    end on whole tokens: `batch LOT-2026-04` is not a quotation of
+    `batch LOT-2026-0417`.
+    """
+    haystack = " ".join(source.split()).casefold()
+    needle = " ".join(quote.split()).casefold()
+    if not needle:
+        return False
+    if _find_whole(needle, haystack, 0) is not None:
+        return True
+
+    parts = [p for p in _MARKED_ELLIPSIS.split(needle) if p]
+    if not parts or parts == [needle]:
+        return False
+    pos = 0
+    for part in parts:
+        end = _find_whole(part, haystack, pos)
+        if end is None:
+            return False
+        pos = end
+    return True
+
+
+def _find_whole(needle: str, haystack: str, start: int) -> int | None:
+    """Where the first whole-token occurrence ends, or None."""
+    before = _STARTS_WHOLE if needle[0].isalnum() else ""
+    after = _ENDS_WHOLE if needle[-1].isalnum() else ""
+    hit = re.compile(before + re.escape(needle) + after).search(haystack, start)
+    return hit.end() if hit else None

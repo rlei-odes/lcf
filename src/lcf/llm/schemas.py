@@ -340,6 +340,38 @@ def chunk_answer_schema(question_type: str, options: list[str] | None = None) ->
     }
 
 
+# How many answers one passage may give. A list this long is reported as full.
+_ANSWER_CEILING = 30
+
+
+def chunk_answers_schema(question_type: str, options: list[str] | None = None) -> dict[str, Any]:
+    """`chunk_answer_schema` for a question with several answers.
+
+    `found` still comes first and on its own: offered only a list, a constrained
+    model takes the empty one as the cheap way out (ARCHITECTURE §14).
+    """
+    one = chunk_answer_schema(question_type, options)
+    entry = {k: v for k, v in one["properties"].items() if k != "found"}
+    return {
+        "type": "object",
+        "properties": {
+            "found": one["properties"]["found"],
+            "answers": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": entry,
+                    "required": list(entry),
+                    "additionalProperties": False,
+                },
+                "maxItems": _ANSWER_CEILING,
+            },
+        },
+        "required": ["found", "answers"],
+        "additionalProperties": False,
+    }
+
+
 PATTERN_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

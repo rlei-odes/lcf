@@ -55,11 +55,15 @@
               {%- if s['kind'] == 'pattern' -%}
                 {{ s['scanned'] }} scanned → {{ count(s['matches'], 'match', 'matches') }}
               {%- elif s['kind'] == 'keyword_ask' -%}
-                {{ s['hit'] }} of {{ s['scanned'] }} hit → {{ s['asked'] }} asked → {{ s['found'] }} found
+                {{ s['hit'] }} of {{ s['scanned'] }} hit → {{ s['asked'] }} asked → {% if s.get('answered') is not none %}{{ s['answered'] }} answered → {% endif %}{{ count(s['found'], 'value') }} found
               {%- else -%}
-                {{ s['scanned'] }} ranked → {{ s['asked'] }} asked → {{ s['found'] }} found
+                {{ s['scanned'] }} ranked → {{ s['asked'] }} asked → {% if s.get('answered') is not none %}{{ s['answered'] }} answered → {% endif %}{{ count(s['found'], 'value') }} found
               {%- endif -%}
               {%- if s['ranked_not_asked'] %} · {{ s['ranked_not_asked'] }} matched but not asked{% endif -%}
+              {%- if s.get('full') %}
+              <br><span class="s-stale">{{ count(s['full'], 'passage') }} gave as many answers as
+                one call may; there may be more in it</span>
+              {%- endif -%}
               {%- if s['arbitrary'] %}
               <br><span class="s-stale">nothing in the question matched any passage, so the
                 first {{ s['asked'] }} were read in order; the ranking said nothing here</span>
@@ -68,7 +72,9 @@
             <td class="why">
               {%- set dropped = [] -%}
               {%- if s['not_stated'] %}{% set _ = dropped.append(s['not_stated'] ~ ' not stated') %}{% endif -%}
+              {%- if s.get('failed') %}{% set _ = dropped.append(s['failed'] ~ ' could not be asked') %}{% endif -%}
               {%- if s['quote_rejected'] %}{% set _ = dropped.append(s['quote_rejected'] ~ ' quote not in its passage') %}{% endif -%}
+              {%- if s.get('value_rejected') %}{% set _ = dropped.append(s['value_rejected'] ~ ' value not in its quote') %}{% endif -%}
               {%- if s['type_rejected'] %}{% set _ = dropped.append(s['type_rejected'] ~ ' wrong shape for the question') %}{% endif -%}
               {{ dropped|join(' · ') }}
               {%- if s['error'] %}<span class="s-needs_input">{{ s['error'] }}</span>{% endif -%}

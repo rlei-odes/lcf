@@ -445,6 +445,7 @@ returns one schema. The complete set:
 | `evaluate_consistency` | one criterion across 2–n sections | pass/fail + reason + evidence refs |
 | `summarize` | one section or the evidence pool | compact standing summary for later context |
 | `answer_from_chunk` | one authored question + one chunk | found, value, quote, confidence |
+| `answers_from_chunk` | the same, for a question with several answers | found, and a list of value, quote, confidence |
 | `propose_pattern` | real example values + the question | a regular expression, and what it matches |
 | `propose_keywords` | the question + the material's language | terms to search for, each with a reason |
 | `propose_criterion` | one section of a draft type, optionally one of its questions | a criterion: mentions or rubric |
@@ -465,7 +466,7 @@ does not distinguish but the rule does:
 
 | Species | Calls | Bound by |
 |---|---|---|
-| **Finding** | everything above, plus `answer_from_chunk` and `caption_images` | `never_invent.md`, composed last; a quotation verified against its source before anything is stored |
+| **Finding** | everything above, plus `answer_from_chunk`, `answers_from_chunk` and `caption_images` | `never_invent.md`, composed last; a quotation verified against its source before anything is stored |
 | **Authoring** | `propose_pattern`, `propose_keywords`, `propose_criterion`, `propose_questions` | Verification or confirmation *before the output is data* — `fullmatch` against the supplied examples, or a person ticking the terms |
 
 The distinction matters because the contracts are genuinely different. A finding call's output
